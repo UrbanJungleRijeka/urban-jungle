@@ -1,0 +1,115 @@
+// Four large houses that a driver sees longest: Zgrada Administracije and Palača Rinaldi on Riva, the corner house on Splitska, the tower on Hauszmannov trg.
+// Outlines and names of shops: OpenStreetMap. Storeys, rows, forms and colours: comparison agent, words from Street View (dates at each house). CHECK, own choice: number of axes where none is given, storey heights and every size.
+import { Builder, edge, offset, storeys, arc, CORNICE, STRING } from './kit.js';
+
+/** a bay with two windows side by side and a slim post between them */
+function twin(b, F, a, e, v0, v1, o, tc) {
+  const c = (a + e) / 2, w = o.w ?? 0.95, g = o.gap ?? 0.28, m = (w + g) / 2, rise = o.arch ? w / 2 : 0, k = [b.m, b.c, b.d]; b.cell(F, a, c, v0, v1, { ...o, w, uc: c - m, v: v0 + o.v }); b.cell(F, c, e, v0, v1, { ...o, w, uc: c + m, v: v0 + o.v });
+  b.set('dress', tc, false); for (const s of [-1, 1]) b.trim(F, c + s * m, v0 + o.v, w, o.h, o.arch ? 'arch' : 'plain', { rise, s: 0.13, d: 0.09, sill: false }); b.box(F, c - w - g / 2 - 0.28, c + w + g / 2 + 0.28, v0 + o.v - 0.16, v0 + o.v, 0, 0.2); b.set(...k);
+}
+/** stone balcony with a balustrade on nb brackets */
+function stoneBalcony(b, F, c, hw, v, col, d = 0.95, nb = 2) {
+  const k = [b.m, b.c, b.d]; b.set('dress', col, false); b.box(F, c - hw, c + hw, v - 0.2, v, 0, d); for (let i = 0; i < nb; i++) { const u = c - hw + 0.3 + (2 * hw - 0.6) * i / (nb - 1); b.box(F, u - 0.13, u + 0.13, v - 0.62, v - 0.2, 0, d * 0.75); b.box(F, u - 0.11, u + 0.11, v - 0.95, v - 0.62, 0, d * 0.38); }
+  b.balustrade(F, c - hw, c + hw, v, d - 0.14, { h: 0.92, th: 0.18, sp: 0.26, pier: 3.4 }); for (const s of [-1, 1]) b.box(F, c + s * (hw - 0.09) - 0.09, c + s * (hw - 0.09) + 0.09, v, v + 0.92, 0, d - 0.2); b.drip(F, c - hw, c + hw, v - 0.2, 1.1, 0.45); b.set(...k);
+}
+const straight = (b, F, u, v, W, col) => { b.set('dress', col, false); b.prof(F, u - W, u + W, v, [[0.08, 0], [0.24, 0.09], [0.24, 0.18], [0, 0.22]]); };
+const curved = (b, F, u, v, W, col) => { b.set('dress', col, false); b.prof(F, u - W, u + W, v, [[0.1, 0], [0.26, 0.1], [0.26, 0.2], [0, 0.22]]); const q = arc(u, v + 0.2, W, W * 0.42, 10, Math.PI, 0); b.poly(F, q.slice().reverse(), 0, 0.09, false); b.band(F, q, 0.14, 0, 0.28); };
+const giant = (b, F, u, v0, v1, w, col, cap) => { b.set('dress', col, false); b.pilaster(F, u, v0, v1, w, 0.17, { cor: true, ped: 0.7 }); b.orn(F, u, v1 - 0.4, 0.3, w * 1.2, 0.62, 'capital', cap); };
+const foot = (b, F, a, e, col, h) => { if (e - a < 0.1) return; const lo = b.over(F, (a + e) / 2, Math.max(0.3, e - a)); b.set('dress', col, false); b.box(F, a, e, lo - 1.2, lo + h, 0, 0.1, false); b.splash(F, a, e, lo - 0.04, 0.6, 0.45, 0.115); };
+const nameAt = (F, x, z) => { const o = F(0, 0, 0), e = F(1, 0, 0); return (x - o[0]) * (e[0] - o[0]) + (z - o[2]) * (e[2] - o[2]); };
+
+/** Zgrada Administracije 436634126 (Sep 2026): ground + 3, corner pavilions with twin openings, plain stretches, a centre part with balconies, parts separated by giant pilasters, eave on a close row of brackets. West side not seen: same system */
+export function administracija(K) {
+  const o = K.own(436634126, 'Zgrada Administracije', 45), r = o.ring, b = K.b('administracija'), Y = 2.2, L1 = 7.6, COL = '#bfa15a', ST = '#b79c5c', T = '#c6b68c', DOOR = '#3f1f1a', BLUE = '#2b3f74', FH = [5.1, 4.9, 4.17], TOP = 21.77, PV = 6.6; b.flood = (x, y) => 0.08 + 0.12 * Math.max(0, 1 - (y - Y) / 7);
+  r.forEach((_, i) => {
+    const F = edge(r, i, Y), W = F.W, long = W > 45, B = [[0, PV, 'pav']], push = (n, a, e, t) => { for (let j = 0; j < n; j++) B.push([a + (e - a) * j / n, a + (e - a) * (j + 1) / n, t]); }, in0 = PV, in1 = W - PV, m0 = in0 + (in1 - in0) * 4 / 13, m1 = in1 - (in1 - in0) * 4 / 13;
+    if (long) { push(4, in0, m0, 'plain'); push(5, m0, m1, 'mid'); push(4, m1, in1, 'plain'); } else push(Math.round((in1 - in0) / 3.4), in0, in1, 'plain'); B.push([in1, W, 'pav']);
+    const shop = [['n-burek', 1, -172.3, 104.8], ['n-favbet', 10, -191.6, 90.5]].map(q => [...q, i === 3 ? nameAt(F, q[2], q[3]) : -9]);
+    b.set('band', ST, false); b.rect(F, 0, W, -1.5, 0);
+    for (const [a, e, t] of B) {
+      const c = (a + e) / 2, pav = t === 'pav', w = pav ? 4.0 : 1.95, v = Math.max(0, b.over(F, c, w)) + 0.05, x = F(c, 0, 0)[0], blue = i === 3 && !pav && x > -182.5 && x < -165.5, s = shop.find(q => q[4] >= a && q[4] < e), h = Math.min(pav ? 5.3 : 4.7, L1 - 0.75 - v), rise = Math.min(w / 2, h - 1.9);
+      b.set('band', ST, false); b.cell(F, a, e, 0, L1, { uc: c, v, w, h, arch: rise / (w / 2), depth: 0.55, ...(s ? { shop: { k: s[1], c: blue ? BLUE : DOOR, r: 0.3, door: 0 } } : blue ? { leaf: BLUE } : { frame: DOOR, mull: pav ? 5 : 2, trans: pav ? 4 : 3 }) });
+      b.set('dress', T, false); b.trim(F, c, v, w, h, 'arch', { rise, s: pav ? 0.62 : 0.32, d: 0.14, sill: false, key: true, big: 1.3 }); if (s) b.fascia(F, c, L1 - 0.68, (e - a) * 0.96, 0.44, s[0], '!#2a2018', 0.9);
+      foot(b, F, a, c - w / 2 - (pav ? 0.6 : 0.3), '#b5ac93', 0.8); foot(b, F, c + w / 2 + (pav ? 0.6 : 0.3), e, '#b5ac93', 0.8);
+      const v1 = L1, v2 = L1 + FH[0], v3 = v2 + FH[1], G = { depth: 0.28, frame: '#5a4636', mull: 1, trans: 2 }; b.set('plaster', COL, false);
+      if (pav) {
+        twin(b, F, a, e, v1, v2, { v: 0.35, h: 3.35, w: 1.05, ...G }, T); twin(b, F, a, e, v2, v3, { v: 0.3, h: 3.1, w: 0.95, arch: 1, ...G }, T); twin(b, F, a, e, v3, TOP, { v: 1.0, h: 2.0, w: 0.9, ...G, trans: 1 }, T);
+        straight(b, F, c, v1 + 3.95, 1.75, T); curved(b, F, c, v2 + 3.62, 1.45, T); stoneBalcony(b, F, c, 2.5, v1 + 0.33, T, 1.0, 5); stoneBalcony(b, F, c, 1.6, v2 + 0.28, T, 0.9, 3);
+      } else {
+        const mid = t === 'mid', q1 = { uc: c, v: v1 + (mid ? 0.35 : 0.95), w: 1.25, h: mid ? 3.35 : 2.75, ...G }, q2 = { uc: c, v: v2 + (mid ? 0.3 : 0.85), w: 1.2, h: mid ? 3.25 : 2.7, arch: 1, ...G }, q3 = { uc: c, v: v3 + 1.0, w: 1.1, h: 1.95, ...G, trans: 1 };
+        b.cell(F, a, e, v1, v2, q1); b.cell(F, a, e, v2, v3, q2); b.cell(F, a, e, v3, TOP, q3); b.set('dress', T, false); b.trim(F, c, q1.v, q1.w, q1.h, 'plain', { s: 0.12, d: 0.07, sill: !mid }); for (const m of [-1, 1]) b.box(F, c + m * 0.92 - 0.11, c + m * 0.92 + 0.11, v1 + 0.35, v1 + 3.95, 0, 0.13, false);
+        straight(b, F, c, v1 + 3.95, 1.2, T); b.trim(F, c, q2.v, q2.w, q2.h, 'arch', { rise: q2.w / 2, s: 0.16, d: 0.09, sill: !mid, key: true }); straight(b, F, c, v2 + 3.9, 1.0, T); b.trim(F, c, q3.v, q3.w, q3.h, 'plain', { s: 0.14, d: 0.07, sill: true }); if (mid) stoneBalcony(b, F, c, 1.1, v2 + 0.28, T, 0.85, 2); }
+    }
+    if (long) stoneBalcony(b, F, (m0 + m1) / 2, (m1 - m0) / 2 - 0.45, L1 + 0.33, T, 1.05, 10);
+    for (const u of [0.42, PV - 0.1, ...(long ? [m0, m1] : []), W - PV + 0.1, W - 0.42]) giant(b, F, u, L1 + 0.35, TOP - 0.5, 0.62, T, '#cdbf98');
+    b.set('dress', T, false); b.prof(F, 0, W, L1 - 0.14, STRING(0.22, 0.36)); b.prof(F, 0, W, L1 + FH[0] - 0.12, STRING(0.1, 0.22)); b.prof(F, 0, W, L1 + FH[0] + FH[1] - 0.12, STRING(0.12, 0.24)); b.dentils(F, 0.1, W - 0.1, TOP - 0.42, { w: 0.2, h: 0.42, d: 0.78, sp: 0.55 }); b.pipe(F, 1.05, Math.max(0, b.over(F, 1.05)), TOP, 0.12, '#7d705a');
+  });
+  b.set('dress', T, false); b.ringProf(r, Y + TOP - 0.05, CORNICE(1.05, 0.42)); b.set('plaster', '#8c877c', false); b.flat(r, Y + TOP + 0.4);
+  K.C.addRing(r, 1.2, 23.97, 'building'); K.done(b);
+}
+
+/** Palača Rinaldi (Sep 2026): only the old stone palace at the western end of outline 436632696; its outline and the two 1960s parts belong to buildings/places.js. Ground + 4, seven window lines, a wider one at each end between giant pilasters in dark and pale bands */
+export function rinaldi(K) {
+  K.own(436632696, 'Palača Rinaldi', 40); const r = [[-112.353, 136.727], [-137.12, 122.85], [-122.803, 99.49], [-97.727, 113.211]], b = K.b('rinaldi'), Y = 1.95, L = [0, 4.75, 8.4, 12.05, 15.05, 17.72], TOP = 17.72, COL = '#98958b', T = '#bbb8ad', PALE = '#c0bdb2', DARK = '#7d7a72', DOOR = '#2e2722', E = 5.3; b.flood = (x, y) => 0.08 + 0.13 * Math.max(0, 1 - (y - Y) / 7);
+  for (const i of [0, 1]) { // front to Riva; the side to the square seems the same
+    const F = edge(r, i, Y), W = F.W, s = (W - 2 * E) / 5, B = [[0, E, 1], ...[0, 1, 2, 3, 4].map(j => [E + s * j, E + s * (j + 1), 0]), [W - E, W, 1]], names = i ? [] : [['n-eurocaffe', 3, nameAt(F, -124.1, 132.7)], ['n-agram', 4, nameAt(F, -134.4, 122.6)]], G = { depth: 0.3, frame: '#3a3530', mull: 1, trans: 2 };
+    b.set('rustic', '#a19e93', false); b.rect(F, 0, W, -1.5, 0);
+    B.forEach(([a, e, end], j) => {
+      const c = (a + e) / 2, nm = names.find(q => q[2] >= a && q[2] < e), v = Math.max(0, b.over(F, c, 2.4)) + 0.05, h = Math.min(3.85, L[1] - 0.55 - v), w = 2.3, ok = h > 2.4;
+      b.set('rustic', '#a19e93', false); b.cell(F, a, e, 0, L[1], ok ? { uc: c, v, w, h, arch: 1, depth: 0.45, ...(j === 3 && !nm ? { leaf: DOOR } : { shop: { k: nm?.[1] ?? 8, c: DOOR, r: 0.4, door: nm ? 0 : null } }) } : { uc: c, v: v + 0.6, w: 1.7, h: L[1] - 1.2 - v, ...G });
+      b.set('dress', T, false); if (ok) { b.trim(F, c, v, w, h, 'arch', { rise: w / 2, s: 0.3, d: 0.14, sill: false, key: true, big: 1.3 }); if (Builder.level < 2) { b.set('paint', DOOR, false); for (let k = 1; k < 6; k++) { const an = Math.PI * k / 6, q = [Math.cos(an) * 1.08, Math.sin(an) * 1.08]; b.band(F, [[c + q[0] * 0.25, v + h - w / 2 + q[1] * 0.25], [c + q[0], v + h - w / 2 + q[1]]], 0.045, -0.4, -0.37, false); } } if (j !== 3 || nm) b.awning(F, c - 1.25, c + 1.25, v + h - w / 2 - 0.02, 1.1, '#23282a', null); }
+      if (nm) b.fascia(F, c, L[1] - 0.52, (e - a) * 0.94, 0.38, nm[0], '!#1f1d1a', 0.9); foot(b, F, a, c - 1.46, '#8b887d', 0.6); foot(b, F, c + 1.46, e, '#8b887d', 0.6);
+      const bal = end || (!i && j > 1 && j < 5), q1 = { uc: c, v: L[1] + (bal ? 0.3 : 0.75), w: 1.3, h: bal ? 2.6 : 2.15, ...G }, q2 = { uc: c, v: L[2] + 0.85, w: 1.2, h: 2.15, arch: 1, ...G }, q3 = { uc: c, v: L[3] + 0.6, w: 1.15, h: 1.75, ...G, trans: 1 };
+      b.set('ashlar', COL, false); b.cell(F, a, e, L[1], L[2], q1); b.cell(F, a, e, L[2], L[3], q2); b.cell(F, a, e, L[3], L[4], q3); const q4 = { v: 0.62, w: 0.95, h: 1.5, arch: 1, ...G, trans: 1 }; if (end) twin(b, F, a, e, L[4], TOP, q4, T); else { b.cell(F, a, e, L[4], TOP, { ...q4, uc: c, v: L[4] + q4.v }); b.set('dress', T, false); b.trim(F, c, L[4] + q4.v, q4.w, q4.h, 'arch', { rise: q4.w / 2, s: 0.13, d: 0.08, sill: true, key: true }); }
+      b.set('dress', T, false); b.trim(F, c, q1.v, q1.w, q1.h, 'plain', { s: 0.16, d: 0.09, sill: !bal }); straight(b, F, c, L[1] + 3.08, 1.05, T); if (end) stoneBalcony(b, F, c, 1.35, L[1] + 0.28, T, 0.95, 2);
+      b.set('dress', T, false); b.trim(F, c, q2.v, q2.w, q2.h, 'arch', { rise: q2.w / 2, s: 0.14, d: 0.08, sill: true, key: true }); for (const m of [-1, 1]) b.column(F, c + m * 0.95, 0.1, L[2] + 0.72, L[2] + 3.02, 0.12, { n: 8 }); b.set('dress', T, false); b.prof(F, c - 1.18, c + 1.18, L[2] + 3.02, [[0.12, 0], [0.28, 0.08], [0.28, 0.16], [0, 0.2]]); b.poly(F, [[c - 1.18, L[2] + 3.18], [c + 1.18, L[2] + 3.18], [c, L[2] + 3.6]], 0, 0.2, true); if (!Builder.level) b.balustrade(F, c - 0.8, c + 0.8, L[2] + 0.04, 0.12, { h: 0.66, th: 0.14, sp: 0.24, pier: 9 });
+      b.set('dress', T, false); b.trim(F, c, q3.v, q3.w, q3.h, j % 2 ? 'tri' : 'seg', { s: 0.12, d: 0.07, sill: true, big: 0.8 });
+    });
+    for (const u of [0.4, E - 0.15, W - E + 0.15, W - 0.4]) { const n = Math.round((TOP - 0.7 - L[1]) / 0.62), h = (TOP - 0.7 - L[1]) / n; for (let k = 0; k < n; k++) { b.set('dress', k % 2 ? DARK : PALE, false); b.box(F, u - 0.4, u + 0.4, L[1] + 0.2 + h * k, L[1] + 0.2 + h * (k + 1) - 0.015, 0, 0.2, false); } b.orn(F, u, TOP - 0.72, 0.21, 0.95, 0.6, 'capital', T); }
+    b.set('dress', T, false); if (!i) stoneBalcony(b, F, W / 2, 1.5 * s - 0.42, L[1] + 0.28, T, 0.95, 4); /* comparison agent: figure between the 4th and 5th middle window, balustrade under the 4th, balcony at the eastern end bay. CHECK: figure between the 1st and 2nd, balcony as one piece between the figures, balcony at the western end bay */ b.set('dress', T, false); for (const u of i ? [] : [E + s, E + 4 * s]) { b.box(F, u - 0.32, u + 0.32, L[1] + 0.55, L[1] + 0.78, 0, 0.46); b.statue(F, u, L[1] + 0.78, 0.24, 1.75, u > W / 2 ? 1 : 0); }
+    b.set('dress', T, false); for (const [y, d] of [[1, 0.24], [2, 0.14], [3, 0.12], [4, 0.14]]) b.prof(F, 0, W, L[y] - 0.12, STRING(d, 0.26)); b.set('plaster', '#8d5e50', false); b.box(F, 0, W, TOP - 0.62, TOP - 0.4, 0, 0.05, false); b.set('dress', T, false); b.dentils(F, 0.1, W - 0.1, TOP - 0.36, { w: 0.22, h: 0.34, d: 0.7, sp: 0.62 }); b.pipe(F, 0.95, Math.max(0, b.over(F, 0.95)), TOP, 0.1, '#6f6e69');
+  }
+  b.set('dress', T, false); b.ringProf(r, Y + TOP - 0.06, CORNICE(0.95, 0.5), true, 0, 2); b.set('plaster', '#86837b', false); b.flat(r, Y + TOP + 0.4);
+  for (const [a, e] of [[2, 1], [1, 0], [0, 3]]) K.C.addSegment(...r[a], ...r[e], 0.89, 19.67, 'building'); K.done(b);
+}
+
+/** corner house -6483083 between Adamićeva (Sep 2026), Splitska (Aug 2011) and Riva (Sep 2026, mostly behind trees): ground + 4, worn, green louvred shutters, richest row upper 2 with curved pediments and garlands, thin bracket eave. The roof itself was never seen */
+export function splitska(K) {
+  const o = K.own(-6483083, null), r = o.ring, b = K.b('splitska'), Y = 2.32, L = [0, 6.9, 10.9, 15.1, 18.75, 21.91], TOP = 21.91, C1 = '#93816c', C2 = '#a79f8e', T = '#bdb5a3', TR = '#c3b69c', GR = '#39503f', GND = '#b5a070', T0 = T, SIDE = { 1: ['#a3a09a', '#b1afa9', '#b1afa9'], 2: [GND, C1, '#a08f76'], 3: ['#9d9a93', '#98958d', '#a19e97'] }; /* ground, upper 1, above; comparison agent, Sep 2026: Riva light grey and cleaner, Splitska yellow ground floor and worn brown-beige, greyer near Riva, Adamićeva weathered grey-beige */ b.flood = (x, y) => 0.07 + 0.1 * Math.max(0, 1 - (y - Y) / 7);
+  r.forEach((_, i) => {
+    const F = edge(r, i, Y), W = F.W; if (i === 0 || i === 4) { b.set('plaster', '#9c9484', false); b.rect(F, 0, W, -1.5, TOP); return; } // towards house 436634125
+    const north = i === 3, west = i === 2, riva = i === 1, T = riva ? TR : T0, [G0, G1, G2] = SIDE[i], n = north ? 10 : west ? 12 : 10, s = W / n, cu = j => s * (j + 0.5), names = riva ? [['n-cacao', 3, nameAt(F, -247.5, 59.6)], ['n-petjedan', 3, nameAt(F, -264.2, 51.5)]] : west ? [['n-dallas', 10, nameAt(F, -259.8, 37.2)]] : [], nm = j => names.find(q => q[2] >= s * j && q[2] < s * (j + 1)), S = { depth: 0.26, frame: '#d8d2c2', mull: 1, trans: 1 };
+    b.set(north || riva ? 'plaster' : 'band', G0, false); b.rect(F, 0, W, -1.5, 0); storeys(b, F, 0, W, n, 0, [{ h: L[1], o: j => { const v = Math.max(0, b.over(F, cu(j), 2)) + 0.05, h = Math.min(north ? 3.0 : 3.7, L[1] - 1.1 - v), door = west && j === 3; /* Riva: one long dark glass front */ return { v, w: north ? 1.5 : door ? 1.9 : riva ? s - 0.24 : 2.2, h, arch: door ? 1 : 0, depth: 0.35, ...(door ? { leaf: '#4b3527' } : { shop: { k: nm(j)?.[1] ?? (riva ? 3 : [8, 2, 6][j % 3]), c: '#3b3f40', r: 0.35, door: nm(j) || j % 4 === 1 ? 0 : null } }) }; }, t: (u, v, q) => { b.set('dress', T, false); if (west) b.trim(F, u, v, q.w, q.h, q.arch === 1 ? 'arch' : 'plain', { rise: q.arch === 1 ? q.w / 2 : 0, s: 0.2, d: 0.1, sill: false, key: q.arch === 1 }); } }]);
+    if (north) { for (let j = 0; j < n; j++) { const v = Math.max(0, b.over(F, cu(j), 2)) + 3.15; b.set('paint', '#43484a', false); b.box(F, s * j + 0.12, s * (j + 1) - 0.12, v, v + 0.85, 0, 0.16, true); b.set('paint', '#34393b', true); for (let k = 1; k < 9; k++) b.box(F, s * j + 0.14, s * (j + 1) - 0.14, v + 0.85 * k / 9, v + 0.85 * k / 9 + 0.03, 0.16, 0.19, false); } }
+    for (const q of names) { const j = Math.floor(q[2] / s); b.fascia(F, cu(j), Math.max(0, b.over(F, cu(j), 2)) + 4.05, q[0] === 'n-dallas' ? s * 1.9 : s * 0.98, 0.42, q[0], '!#211c15', 0.9); }
+    for (let j = 0; j < n; j++) {
+      const a = s * j, e = a + s, c = cu(j), corner = riva && j === 0, small = west && j > n - 5 && j % 2 === 0, w = 1.1; // Riva corner: stone balcony on two big brackets at upper 2
+      const q1 = { uc: c, v: L[1] + 0.9, w, h: 2.2, ...S }, q2 = { uc: c, v: L[2] + (corner || small ? 0.15 : 0.85), w, h: corner || small ? 3.05 : 2.35, ...S }, q3 = { uc: c, v: L[3] + 0.85, w, h: 2.0, ...S }, q4 = { uc: c, v: L[4] + 1.0, w: 1.0, h: 1.15, depth: 0.22, frame: '#e2ddd0', mull: 1, trans: 0 };
+      b.set(riva ? 'plaster' : 'band', G1, false); b.cell(F, a, e, L[1], L[2], q1); b.set('plaster', west && j >= n - 3 ? '#a7a297' : G2, false); b.cell(F, a, e, L[2], L[3], q2); b.cell(F, a, e, L[3], L[4], q3); b.cell(F, a, e, L[4], TOP, q4);
+      b.set('dress', T, false); b.trim(F, c, q1.v, w, q1.h, 'plain', { s: 0.13, sill: true }); straight(b, F, c, q1.v + q1.h + 0.2, 0.85, T); b.set('dress', T, false); b.trim(F, c, q2.v, w, q2.h, 'seg', { s: 0.14, d: 0.08, sill: !(corner || small), big: 0.85 }); b.orn(F, c, q2.v + q2.h + 0.27, 0.1, 1.2, 0.24, 'garland1', '#cbc3b1'); b.trim(F, c, q3.v, w, q3.h, 'flat', { s: 0.12, d: 0.06, sill: true }); b.trim(F, c, q4.v, q4.w, q4.h, 'plain', { s: 0.12, d: 0.05, sill: true });
+      if (s > 3) for (const [q, k] of riva && j % 3 === 2 ? [] : [[q1, 0], [q2, 1], [q3, 2]]) b.shutters(F, c, q.v, w, q.h, GR, (j * 7 + k * 5 + i) % 5 !== 0); if (corner) stoneBalcony(b, F, c, 1.5, L[2] + 0.13, T, 1.0, 2); else if (small) { b.set('dress', T, false); b.box(F, c - 0.95, c + 0.95, L[2] - 0.05, L[2] + 0.13, 0, 0.7); b.iron(F, c - 0.9, c + 0.9, L[2] + 0.13, 0, 0.64, 0.95, '#2d3231', 0.13); }
+    }
+    for (const u of [0, W]) for (let k = 0, v = L[2] + 0.2; v < TOP - 0.6; v += 0.52, k++) { const q = k % 2 ? 0.42 : 0.7; b.set('dress', T, false); b.box(F, u ? W - q : 0, u ? W : q, v, v + 0.46, 0, 0.06, false); }
+    if (riva) { b.set('paint', '#26292b', false); b.box(F, 0.3, W - 0.3, 4.62, 4.8, 0, 1.3, true, true); } if (west) { b.set('plaster', '#98968f', false); b.box(F, 0, W, L[1] - 0.75, L[1] - 0.14, 0, 0.05, false); } b.set('dress', T, false); b.prof(F, 0, W, L[1] - 0.14, STRING(0.2, 0.32)); b.prof(F, 0, W, L[2] - 0.12, STRING(0.14, 0.24)); b.prof(F, 0, W, L[4] - 0.1, STRING(0.1, 0.2)); b.dentils(F, 0.1, W - 0.1, TOP - 0.3, { w: 0.13, h: 0.3, d: 0.62, sp: 0.7 });
+    for (const u of [0.9, W - 0.9]) b.pipe(F, u, Math.max(0, b.over(F, u)), TOP, 0.1, '#77756c'); for (let j = 1; j < n; j++) if ((j * 5) % 7 < 4) { const q = Math.max(0.2, s / 2 - 1.3); b.drip(F, s * j - q, s * j + q, j % 2 ? TOP - 0.3 : L[3] - 0.1, 2.0 + (j % 3) * 0.8, 0.5); } for (let j = 0; j < n; j++) { const q = north ? 0.8 : 1.3; if (riva) continue; foot(b, F, s * j, cu(j) - q, '#8f8878', 0.5); foot(b, F, cu(j) + q, s * (j + 1), '#8f8878', 0.5); }
+  });
+  b.set('dress', T, false); b.ringProf(r, Y + TOP - 0.05, CORNICE(0.8, 0.3)); b.set('tiles', '#8f5d47', false); b.loft(offset(r, 0.6), Y + TOP + 0.3, [[7.5, 2.5]]);
+  K.C.addRing(r, 1.32, 24.23, 'building'); for (const h of o.holes ?? []) K.C.addRing(h, 1.32, 24.23, 'building'); K.done(b);
+}
+
+/** tower 373440702 on Hauszmannov trg (Mar 2022, a visitor's picture): base of two storeys in dark grey rough panels, tower stepping out slightly, blank beige-grey end wall to the south-east, columns of balconies with solid pale fronts to the south-west, one column of small balconies with dark rails to the north-east, right beside the blank wall. To the south-west one column at the south-eastern end is certain, the others CHECK. North-west end not seen: one column of windows, own choice */
+export function toranjHauszmann(K) {
+  K.own(373440702, null); const r = [[-68.503, -281.587], [-61.98, -295.24], [-42.32, -285.92], [-48.573, -272.968]], b = K.b('toranj-hauszmann'), Y = 38.17, BH = 7.4, TOP = 49.5, N = 12, h = (TOP - BH) / N, R = offset(r, 0.35), BASE = '#5e5f5d', END = '#aaa598', SW = '#8b8a85', PALE = '#c2beb3'; b.flood = (x, y) => 0.05;
+  r.forEach((_, i) => {
+    const F = edge(r, i, Y), T = edge(R, i, Y), W = F.W, sw = i === 3, se = i === 2, ne = i === 1; let lo = 1e9; for (let k = 0; k <= 6; k++) { const p = F(W * k / 6, 0, 0.5); lo = Math.min(lo, K.G.heightAt(p[0], p[2]) - Y); }
+    b.set('rubble', BASE, false); if (sw) { const n = 5, s = W / n; b.rect(F, 0, W, lo - 1.5, 0.9); storeys(b, F, 0, W, n, 0.9, [{ h: 3.2, o: () => ({ v: 0.25, w: s - 0.9, h: 2.5, depth: 0.3, frame: '#dcdad2', mull: 2, trans: 0, ft: 0.12 }) }, { h: BH - 4.1, o: () => ({ v: 1.0, w: s - 0.9, h: 1.35, depth: 0.25, frame: '#dcdad2', mull: 3, trans: 0 }) }]); } else b.rect(F, 0, W, lo - 1.5, BH);
+    b.splash(F, 0, W, lo - 0.05, 1.0, 0.6); const w = T.W; b.set('plaster', se ? END : sw ? SW : '#a09c91', false);
+    if (se) b.rect(T, 0, w, BH, TOP); else { const n = sw ? 6 : ne ? 5 : 3, s = w / n, bal = j => sw ? j === 0 || j === 2 || j === 3 || j === 5  : ne && j === 0, win = j => sw || ne || j === 1;
+      storeys(b, T, 0, w, n, BH, Array.from({ length: N }, () => ({ h, o: j => !win(j) ? null : bal(j) ? { v: 0.12, w: 1.9, h: 2.35, depth: 0.2, frame: '#d6d4cc', mull: 1, trans: 0 } : { v: 0.95, w: 1.5, h: 1.45, depth: 0.16, frame: '#d6d4cc', mull: 1, trans: 0 } })));
+      for (let k = 0; k < N; k++) for (let j = 0; j < n; j++) if (bal(j)) { const c = s * (j + 0.5), v = BH + h * k + 0.1, q = sw ? s * 0.46 : 1.2, d = sw ? 1.15 : 0.95; b.set('slab', '#a5a299', false); b.box(T, c - q, c + q, v - 0.18, v, 0, d, true); if (sw) { b.set('plaster', PALE, false); b.box(T, c - q, c + q, v, v + 1.0, d - 0.1, d, true, true); for (const m of [-1, 1]) b.box(T, m < 0 ? c - q : c + q - 0.1, m < 0 ? c - q + 0.1 : c + q, v, v + 1.0, 0, d - 0.1, false, true); if ((j * 5 + k * 3) % 4 === 0) b.drip(T, c - q * 0.5, c, v + 0.95, 0.9, 0.4, d + 0.012); } else { b.iron(T, c - q, c + q, v, 0, d - 0.04, 1.0, '#2c2f31', 0.14); if (Builder.level) { b.set('paint', '#3a3d3f', false); b.rect(T, c - q, c + q, v + 0.1, v + 1.0, d - 0.04); } } } }
+    if (se && Builder.level < 2) { b.set('plaster', '#9b968a', true); for (let k = 1; k < N; k++) b.box(T, 0, w, BH + h * k - 0.02, BH + h * k + 0.02, 0, 0.012, false); for (let k = 0; k < 5; k++) b.drip(T, w * (0.1 + k * 0.18), w * (0.1 + k * 0.18) + 1.0, TOP - 0.1, 4 + (k * 3) % 5, 0.4);
+      const g = b.over(F, W * 0.55, 4), z = [[0, 0.1], [0.25, 0.75], [0.4, 0.15], [0.7, 0.8], [0.8, 0.2], [1.1, 0.55], [1.35, 0.3], [1.7, 0.7]]; for (const [u, v, q, col] of [[W * 0.18, 0.9, 1.3, '#c9c7bf'], [W * 0.42, 0.7, 1.7, '#7f9aa0'], [W * 0.68, 1.0, 1.2, '#22252a']]) { b.set('plaster', col, true); const P = z.map(([x, y]) => [u + x * q, g + v + y * q]); b.band(F, P, 0.09, 0.02, 0.024, false); b.band(F, P.slice().reverse(), 0.09, 0.02, 0.024, false); } } // tags without words, own invention
+  });
+  b.set('slab', '#8d8a82', false); R.forEach((p, i) => { const q = R[(i + 1) % 4], p0 = r[i], q0 = r[(i + 1) % 4], P = [[q[0], Y + BH, q[1]], [q0[0], Y + BH, q0[1]], [p0[0], Y + BH, p0[1]], [p[0], Y + BH, p[1]]]; b.face(P); b.face(P.slice().reverse()); }); // underside of the step
+  b.set('slab', '#a19e95', false); b.ringProf(R, Y + TOP - 0.04, [[0, 0], [0.12, 0.02], [0.12, 0.3], [0, 0.32]]); b.set('plaster', '#77746d', false); b.flat(R, Y + TOP + 0.2); K.C.addRing(r, 37.17, 87.67, 'building'); K.done(b);
+}

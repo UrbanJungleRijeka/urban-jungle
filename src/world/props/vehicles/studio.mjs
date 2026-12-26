@@ -1,0 +1,6 @@
+import { CHROME, DRAW } from '../../../../tools/browser.mjs';
+// node src/world/props/vehicles/studio.mjs out <file with the list, or the list itself> '[["hatch",0,0xa31b1b,0.4,1,[x,y,z],[tx,ty,tz],fov],...]' : contact sheet frames .shots/<out>_<i>.png from studio.html
+import { chromium } from 'playwright-core'; import fs from 'node:fs'; import path from 'node:path'; import { slot } from './slot.mjs';
+const [out, list] = process.argv.slice(2), dir = path.resolve('.shots'); const release = await slot();
+const b = await chromium.launch({ executablePath: CHROME, headless: true, args: [...DRAW] });
+try { const p = await b.newPage({ viewport: { width: 1280, height: 720 } }); p.on('console', m => { if (m.type() === 'error') console.log(m.text().slice(0, 900)); }); p.on('pageerror', e => console.log(String(e))); await p.goto('http://localhost:5173/src/world/props/vehicles/studio.html'); await p.waitForFunction(() => window.ok, null, { timeout: 60000 }); let i = 0; for (const a of eval(fs.existsSync(list) ? fs.readFileSync(list, "utf8") : list)) { await p.evaluate(q => window.show(...q), a); await p.screenshot({ path: path.join(dir, `${out}_${i++}.png`) }); } } finally { await b.close(); release(); }

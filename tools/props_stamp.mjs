@@ -1,0 +1,7 @@
+// The state of everything public/data/props_phone.bin is made of, as 12 signs: the contents of the files, not their times. Used by bake_props_phone.mjs (writes and checks it) and by vite.config.js (builds it in: ready.js then sees that a file no longer fits)
+import fs from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto';
+export function propsStamp(root) {
+  const at = p => path.join(root, p), walk = d => fs.readdirSync(at(d), { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${d}/${e.name}`) : [`${d}/${e.name}`]);
+  const files = ['src/world/props.js', ...walk('src/world/props').filter(f => /\.js$/.test(f) && !/\/ready\.js$/.test(f)), 'src/game/data.js', 'src/world/buildings/places.js', 'src/world/streets/podzid.js', 'src/world/streets/hospital.js', 'src/core/ground.js' /* the four files outside props/ that place things of the props */, ...['city.json', 'heights.bin', 'surface.bin', 'streets.bin', 'solids.bin', 'props.bin', 'parking.json', 'parking_set.json', 'vehicles.bin', 'park_lines.bin', 'landmarks.bin', 'houses_base.bin', 'streets_base.bin', 'landmarks_base.bin', 'flora_plants_l.bin', 'relief.bin', 'shore.bin', 'flora.bin', 'flora_s.bin'].map(f => `public/data/${f}`)].sort();
+  const H = createHash('sha256'); for (const f of files) { H.update(f); H.update(/\.(js|json)$/.test(f) ? fs.readFileSync(at(f), 'utf8').replace(/\r/g, '') : fs.readFileSync(at(f))); } return H.digest('hex').slice(0, 12);
+}

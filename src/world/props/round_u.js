@@ -1,0 +1,27 @@
+// Version 36: glazed café room at the station (landmarks) and the hut on Ulica Franje Račkoga beside r07.
+// Seen in the comparison: green plant tubs with orange tops beside the door of the café; a steel crash barrier in front of the hut, no chair and no olive there. Places only from the outlines and our kerbs; number and size are our own choice.
+import { FG } from './furn_kit.js';
+import { guardShort, guardShortFar } from './extra_models.js';
+/** plant tubs before the glass front, the door at (-910.05, -301.72) stays free */
+export const TUBS36 = [[-913.99, -303.77], [-912.35, -303.31], [-907.26, -301.86], [-905.62, -301.39]];
+/** crash barrier, both ends turned back to the hut; agreed with race: at least 1.3 m outside the free width of r07 */
+export const HUT36 = [[854.62, -678.84], [855.65, -679.87], [856.52, -681.72], [858.29, -685.32], [859.17, -687.11], [859.37, -689.24]];
+/** basket lamp inside the new room; chair and olive pot where the barrier stands: model and place of the solid */
+export const AWAY36 = [['lampBasket', -906.48, -299.12], ['chairDaily', 856.03, -680.96], ['potOlive', 856.42, -681.61]];
+
+/** turquoise plant boxes under the lower windows of the ruin 1191258442 in Vodovodna, x, y, z: read from the windows of the house once (25 Dec), because the house list on phones has no window sizes. If the windows of the house change, read them again */
+export const RUIN_BOXES = [[406.369, 17.773, -231.232], [403.835, 17.793, -229.953], [398.768, 17.845, -227.394], [393.7, 17.885, -224.835], [391.167, 17.907, -223.555], [386.099, 17.953, -220.996], [378.498, 18.017, -217.158], [373.43, 18.053, -214.599], [368.363, 18.084, -212.04], [365.829, 18.093, -210.76]];
+
+const tub = q => { const g = new FG().m('#2f6b3c', 0.55); g.lathe(q ? [[0.33, 0], [0.35, 0.02], [0.42, 0.44], [0.45, 0.45], [0.45, 0.5], [0.41, 0.5], [0.4, 0.44]] : [[0.34, 0], [0.44, 0.5], [0, 0.46]], q ? 18 : 8); if (q) g.m('#3a2f25', 0.98, 0, 'stone').lathe([[0.4, 0.44], [0, 0.45]], 12); g.m(q ? '#34502a' : '#466b2e', 0.95, 0, 'cloth'); for (const [x, z, r] of [[-0.17, -0.1, 0.2], [0.18, -0.05, 0.19], [0.0, 0.18, 0.2], [0.02, -0.02, 0.22]]) g.ball(x, 0.53, z, r, q ? 7 : 5, 0.8); if (q) for (let k = 0; k < 44; k++) { const a = k * 2.4 + 0.7, d = Math.sqrt((k + 0.5) / 44) * 0.4; g.m(['#3a5a28', '#4a6f30', '#5a803a', '#45662c'][k % 4], 0.95, 0, 'cloth').box(Math.cos(a) * d, 0.7 - d * d * 1.2 + (k * 7 % 5) * 0.012, Math.sin(a) * d, 0.11, 0.012, 0.055, a * 1.7, 0.6 - (k % 7) * 0.18, a); } const C = ['#e2741c', '#ee8a24', '#d9601a']; for (let k = 0; k < (q ? 28 : 9); k++) { const a = k * 2.4, d = Math.sqrt((k + 0.5) / (q ? 28 : 9)) * 0.36, h = 0.735 - d * d * 1.1 + (k * 7 % 5) * 0.008, s = 0.13; g.m(C[k % 3], 0.9, 0, 'cloth'); if (q) g.ball(Math.cos(a) * d, h + 0.02, Math.sin(a) * d, 0.038, 4, 0.6); else g.box(Math.cos(a) * d, h, Math.sin(a) * d, s, 0.028, s, a); } return g.build(); };
+const low = (P, x, z, r) => Math.min(P.y(x, z), ...Array.from({ length: 8 }, (_, i) => P.y(x + Math.cos(i * Math.PI / 4) * r, z + Math.sin(i * Math.PI / 4) * r))) - 0.01;
+
+export function* roundU({ P, Q, S, street, one, post, span, inc, all, drop }) {
+  // the number in the solid counts only if that model stands at the solid (a chair up to 0.6 m beside its middle): extras.js takes the lamps of Korzo out of the list, so the numbers of the other old lamps point to a wrong lamp. Those go by their place
+  { const out = new Set(); let k = 0; for (const o of all()) { if (!(++k & 1023)) yield 0; if (!o.t || !o.prop?.refs) continue; const w = AWAY36.find(([n, x, z]) => Math.hypot(x - o.x, z - o.z) < 0.15 && o.prop.refs.some(([p]) => p.name === n)); if (!w) continue; out.add(o); inc('away36');
+      for (const [p, id] of o.prop.refs) { const off = q => q ? Math.hypot(q.m[12] - o.x, q.m[14] - o.z) : 1e9, own = p.items?.[id], q = off(own) < 0.6 ? own : p.items?.find(q => off(q) < 0.15); if (q) { q.m.fill(0, 0, 11); inc('model36'); } } if (o.prop.glow) for (const h of street.heads) if (Math.hypot(h[0] - o.x, h[2] - o.z) < 0.3) { h[1] = -60; inc('light36'); } } if (out.size) drop(out); } yield 0;
+  { const p = one('cafeTub', tub(1), 120, tub(0), 18); TUBS36.forEach(([x, z], i) => { post(x, z, 0.45, 0.8, [[p, p.add(x, low(P, x, z, 0.33), z, i * 1.3)]]); P.occupy(x, z, 0.6); inc('cafeTub'); }); } yield 0;
+  { const p = one('guardShort', guardShort(), 330, guardShortFar(), 38, S('guardRail')?.material), cap = S('railEnd'), at = ([x, z]) => [x, P.y(x, z), z];
+    for (let i = 1; i < HUT36.length; i++) { const a = HUT36[i - 1], b = HUT36[i], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2)), q = t => at([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); let lo = 1e9, hi = -1e9; for (let k = 0; k <= 8; k++) { const y = q(k / 8)[1]; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+      for (let k = 0; k < n; k++) span(p, q(k / n), q((k + 1) / n), 2); Q.addSegment(...a, ...b, lo - 1, hi + 0.75, 'barrier'); inc('hutRail'); }
+    if (cap) for (const [e, f] of [[HUT36[0], HUT36[1]], [HUT36.at(-1), HUT36.at(-2)]]) { const a = at(e), b = at(f), L = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); span(cap, a, a.map((v, i) => v + (v - b[i]) / L * 0.3), 0.3); } }
+}

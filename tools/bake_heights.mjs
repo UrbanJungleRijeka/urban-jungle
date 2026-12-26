@@ -1,0 +1,7 @@
+import { setPriority as _low } from 'node:os'; _low(10); // below-normal priority: the user's own programs go first
+// node tools/bake_heights.mjs -> public/data/profile_baked.json: the slow surface passes of streets/profile.js (about a minute), so that the game and every tool get the same heights at once.
+// Run it after changing city.json, heights.bin, streets/profile.js, levels.js or podzid.js, and before tools/bake_streets.mjs.
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), rd = (f, T) => { const b = fs.readFileSync(path.join(root, 'public/data', f)); return new T(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)); }, load = () => [JSON.parse(fs.readFileSync(path.join(root, 'public/data/city.json'))), rd('heights.bin', Uint16Array), rd('wet.bin', Uint8Array)];
+const T0 = Date.now(), { Ground } = await import(pathToFileURL(path.join(root, 'src/core/ground.js'))); globalThis.PROFILE_BAKE = { passes: [] }; new Ground(...load()); const F = path.join(root, 'public/data/profile_baked.json'), txt = JSON.stringify(globalThis.PROFILE_BAKE);
+fs.writeFileSync(F + '.tmp', txt); fs.renameSync(F + '.tmp', F); console.log('profile_baked.json', (txt.length / 1e3).toFixed(0), 'kB,', globalThis.PROFILE_BAKE.passes.length, 'passes,', ((Date.now() - T0) / 1000).toFixed(1), 's');

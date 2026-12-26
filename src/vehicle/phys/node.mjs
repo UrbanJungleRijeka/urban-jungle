@@ -1,0 +1,11 @@
+﻿// Fast loop without a browser: node src/vehicle/phys/node.mjs accel braking 'fuzz:{"seed":3}'   (same checks as in the page)
+if (process.env.DRIVE) globalThis.__address = '?drive=' + process.env.DRIVE;
+import fs from 'node:fs'; const { Ground } = await import('../../core/ground.js'); const { RoadGraph } = await import('../../core/roads.js'); const { Colliders } = await import('../../core/collide.js'); import { Emitter } from '../../core/events.js'; import * as THREE from 'three'; const checks = await import('./checks.js');
+const root = new URL('../../../public/data/', import.meta.url), city = JSON.parse(fs.readFileSync(new URL('city.json', root))), buf = f => { const b = fs.readFileSync(new URL(f, root)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
+const ground = new Ground(city, new Uint16Array(buf('heights.bin')), new Uint8Array(buf('wet.bin')));
+const zip = fs.readFileSync(new URL('surface.bin', root)); globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => zip.buffer.slice(zip.byteOffset, zip.byteOffset + zip.length) }); if (!await ground.loadSurface('surface.bin')) throw new Error('surface.bin does not fit the map');
+const ctx = { THREE, city, ground, roads: new RoadGraph(city), colliders: new Colliders(), events: new Emitter(), settings: { handling: process.env.HANDLING ?? 'classic' }, shared: { uWet: { value: 0 } }, state: { paused: false, started: true }, mods: {}, camera: new THREE.PerspectiveCamera(62, 1.7) };
+let over = {}; ctx.mods.input = { get state() { return over ?? {}; }, override(o) { over = o; } };
+ctx.mods.vehicle = await (await import('../physics.js')).create(ctx); ctx.mods.cameras = await (await import('../cameras.js')).create(ctx);
+const uj = { ctx, frame(dt) { ctx.mods.vehicle.update(dt, dt); ctx.mods.cameras.update(dt, dt); } };
+for (const a of process.argv.slice(2)) { const [n, ...arg] = a.split(':'), t = performance.now(); try { const v = await checks[n](uj, arg.length ? JSON.parse(arg.join(':')) : undefined); console.log(`--- ${n} (${((performance.now() - t) / 1000).toFixed(1)} s)`); for (const [k, x] of Object.entries(v)) console.log(' ', k, JSON.stringify(x)); } catch (e) { console.log('---', n, 'FAILED', e.stack); } }

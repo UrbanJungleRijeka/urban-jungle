@@ -1,0 +1,19 @@
+/* Urban Jungle: Rijeka. Harbour container ochre, enamel cobalt, waybill paper, crane red. Sizes in em of #ui, which scales with the window. */
+:root{--ink:#14262b;--ink2:#22393f;--ochre:#e3ae45;--ochre2:#c98f22;--enamel:#173f8f;--paper:#f3ead4;--paper2:#e4d7b8;--red:#c23a22;--green:#2f6b4c;--white:#fffaf0;--txt:Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",system-ui,sans-serif;--st:"UJ Stencil",Bahnschrift,Impact,sans-serif;--safe:1.6em}
+html,body{margin:0;height:100%;background:#0b1416;overflow:hidden;font-family:var(--txt)}
+#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#ui{position:fixed;inset:0;pointer-events:none;font-size:16px;line-height:1.35;color:var(--ink);user-select:none;-webkit-user-select:none}
+#ui *{box-sizing:border-box}#ui [hidden]{display:none!important}
+:where(#ui button){font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;border-radius:0}
+:where(#ui) :where(h1,h2,h3,p,ul,dl,dd,dt){margin:0;padding:0;font-weight:inherit}:where(#ui) :where(ul){list-style:none}
+.st{font-family:var(--st);font-weight:400;text-transform:uppercase;letter-spacing:.01em;line-height:1.05}
+
+/* the driving display is in drive.css */
+kbd{font:700 .95em/1.35 var(--txt);background:#fffdf6;color:var(--ink);padding:.02em .5em .06em;border-radius:.28em;display:inline-block;min-width:1.65em;text-align:center;box-shadow:0 .14em 0 #0b1a1e,0 0 0 .08em #0b1a1e}kbd.pb{border-radius:1em;background:var(--ink2);color:#fff;box-shadow:0 0 0 .1em #fff8}kbd.pA{background:#2f7d45}kbd.pB{background:#b3301c}kbd.pX{background:#1f55ad}kbd.pY{background:#d39b22;color:#14262b}
+.pips{display:flex;gap:.28em;align-items:center;margin-top:.3em;justify-content:flex-end}.pips i{width:.62em;height:.62em;border-radius:50%;background:#5d777d}.pips i.on{background:#ff6a48}.pips span{margin-left:.4em;font-size:.9em;color:#e4e8e3}.pips.big{gap:.6em;justify-content:center;margin:.4em 0 1em}.pips.big i{width:1.3em;height:1.3em;background:var(--red)}
+/* colours that carry meaning; the two alternative sets stay apart for red-green and blue-yellow colour blindness */
+#ui{--good:#2f6b4c;--good2:#8fe0a4;--bad:#b8341d;--bad2:#ff8a6c}#ui[data-cb="rg"]{--good:#1f5fa8;--good2:#8cc4ff;--bad:#b35400;--bad2:#ffb04a}#ui[data-cb="by"]{--good:#0f7a6e;--good2:#7fe8d8;--bad:#b3123f;--bad2:#ff8aa8}
+
+#ui[data-cut="true"]:after{content:"";position:fixed;inset:0;z-index:-1;background:#14262b;animation:cut .7s forwards}@keyframes cut{to{opacity:0}}
+#ui[data-calm="1"] *{animation-duration:.01s!important;animation-iteration-count:1!important}
+@media (prefers-reduced-motion:reduce){#ui *{animation-duration:.01s!important;animation-iteration-count:1!important}}

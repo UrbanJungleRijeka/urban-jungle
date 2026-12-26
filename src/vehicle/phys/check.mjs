@@ -1,0 +1,6 @@
+// The checks in the real page, through the shared screenshot harness. Independent, run several at once: node src/vehicle/phys/check.mjs keys cams
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
+const names = process.argv.slice(2), f = path.join(os.tmpdir(), `uj3-check-${process.pid}.json`), Q = process.env.QUERY ?? 'only=vehicle,input,cameras';
+fs.writeFileSync(f, JSON.stringify(names.map((a, i) => { const [n, ...arg] = a.split(':'); return { name: '-', ...(i ? {} : { query: Q }), js: `const m = await import('/src/vehicle/phys/checks.js'); return m[${JSON.stringify(n)}](uj, ${arg.length ? arg.join(':') : 'undefined'})` }; })));
+const r = spawnSync(process.execPath, ['tools/shot.mjs', '--batch', f], { encoding: 'utf8', cwd: path.resolve(import.meta.dirname, '../../..') }); fs.unlinkSync(f); let i = 0;
+for (const l of r.stdout.trim().split('\n')) { try { const j = JSON.parse(l); console.log(`--- ${names[i++]} (${j.sec} s)`, j.errors?.length ? j.errors : '', j.log?.length ? j.log : ''); if (typeof j.result === 'string') console.log(j.result); else for (const [k, v] of Object.entries(j.result ?? {})) console.log(' ', k, JSON.stringify(v)); } catch { console.log(l); } } if (r.stderr) console.log(r.stderr.slice(0, 1500)); process.exitCode = r.status;

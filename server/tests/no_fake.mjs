@@ -1,0 +1,9 @@
+// The stand-in src/arcade/link_fake.js (invented answers for "beat my time" links) must never go into a release. Part of online_test.mjs; also for a finished build, before it is uploaded:
+//   node server/tests/no_fake.mjs [folder of the build]      ends with 1 when something names it, or when its words are in the build
+import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
+const ROOT = fileURLToPath(new URL('../..', import.meta.url)), NAME = 'link_fake', WORDS = ['link_fake', 'uj-stand-in']; // the second stands in the file as text that is really used, so it survives the packing of a build
+function* files(d) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) yield* files(p); else if (/\.(m?js|html|css|json)$/.test(e.name)) yield p; } }
+/** the files of the game that name the stand-in, in any way: import, import(), new URL, a comment. Also behind a switch for development: such a switch can be wrong */
+export function inSource(root = ROOT) { const L = []; for (const d of ['src', 'public']) if (fs.existsSync(path.join(root, d))) L.push(...files(path.join(root, d))); for (const f of ['index.html', 'vite.config.js']) if (fs.existsSync(path.join(root, f))) L.push(path.join(root, f)); return L.filter(f => path.basename(f) !== `${NAME}.js` && fs.readFileSync(f, 'utf8').includes(NAME)).map(f => path.relative(root, f)); }
+export const inBuild = dir => [...files(dir)].filter(f => { const t = fs.readFileSync(f, 'utf8'); return WORDS.some(w => t.includes(w)); }).map(f => path.relative(dir, f));
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) { const L = [...inSource(), ...(process.argv[2] ? inBuild(path.resolve(process.argv[2])) : [])]; console.log(L.length ? `the stand-in for links is used in: ${L.join(', ')}` : 'no stand-in'); process.exit(L.length ? 1 : 0); }

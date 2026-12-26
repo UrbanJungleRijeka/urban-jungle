@@ -1,0 +1,90 @@
+// All car geometry in one place. `node src/vehicle/model/bake.mjs` runs buildGeometry at high resolution, simplifies it and writes car.bin;
+// the game loads that file (a few ms). Without it the same code runs in the browser at lower resolution.
+import * as THREE from 'three';
+import { bodyGeometry } from './body.js';
+import { cabinGeometry } from './cabin.js';
+import { wheelGeometry } from './wheels.js';
+import { packed } from '../../core/packed.js';
+import { free, unzip } from '../../core/free.js';
+export function buildGeometry(dec, cell, q) { return { ...bodyGeometry(dec, cell), ...cabinGeometry(dec, q), ...wheelGeometry(dec) }; }
+const K = { position: 3, normal: 3, uv: 2, color: 3, aId: 1 };
+/** light (quality low): the second, coarser index list that the bake adds to the big parts. Vertices are the same, so dents and mirrors work as before. */
+/** colours with a fourth value: 6 bytes per vertex lie badly for the graphics card, 8 lie well. car.bin keeps three */
+const wide = c => { const n = c.length / 3, o = new Uint16Array(n * 4).fill(65535); for (let i = 0; i < n; i++) { o[i * 4] = c[i * 3]; o[i * 4 + 1] = c[i * 3 + 1]; o[i * 4 + 2] = c[i * 3 + 2]; } return o; };
+/** The lower edge of the tail rises towards the back, from nothing at the wheel arch to 14 cm: with a level edge the bumper hides both rear tyres completely from the chase camera. Pipe and reflectors keep their shape */
+const LIFT = 0.14, along = z => { const t = Math.min(1, Math.max(0, (z - 1.60) / 0.36)); return [t * t * (3 - 2 * t), 6 * t * (1 - t) / 0.36]; }, down = y => { const t = Math.min(1, Math.max(0, (0.62 - y) / 0.40)), e = 0.12, k = 1 - e; return t < e ? [t * t / (2 * e * k), t / (e * k * -0.40)] : t > k ? [1 - (1 - t) ** 2 / (2 * e * k), (1 - t) / (e * k * -0.40)] : [(t - e / 2) / k, 1 / (k * -0.40)]; };
+const ramp = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+/** height at which a point of the skin that hit() finds behind z 1.6 is drawn: the diffuser of the kit follows the lifted tail */
+export const lifted = (x, y, z) => y + LIFT * along(z)[0] * (1 + 0.3 * ramp(0.60, 0.69, Math.abs(x))) * down(y)[0];
+const raise = (name, g) => { if (/^(tyre|rim|spokes|caliper)$/.test(name) || !g.attributes.normal) return; const p = g.attributes.position.array, n = g.attributes.normal.array, C = g.attributes.color, near = (i, r, q, b) => Math.abs(C.getX(i) - r) + Math.abs(C.getY(i) - q) + Math.abs(C.getZ(i) - b) < 0.004;
+  for (let i = 0; i < p.length; i += 3) { const x = p[i], z = p[i + 2]; let y = p[i + 1]; if (y > 0.62 || z < 1.40) continue; if ((name === 'ext' || name === 'trim') && y < 0.36) { const q = ramp(0.56, 0.64, Math.abs(x)) * ramp(1.42, 1.56, z); p[i + 1] = y += 0.55 * q * (0.36 - y); } // lining and floor behind the rear wheels end higher, and the boot's side lining with them: they hid the tyres from the chase camera
+    if (C && y < 0.35 && Math.abs(x + 0.36) < 0.13 && near(i / 3, 0.0595, 0.0529, 0.0467)) { p[i + 1] = 0.26 + 0.4 * (y - 0.2) + LIFT * along(z)[0]; continue; } // the silencer moves up behind the floor: under the raised edge the low sun made it a bright spot beside the pipe
+    if (z < 1.60) continue; if (Math.hypot(x + 0.43, y - 0.322) < 0.060) { p[i + 1] = y + LIFT * down(0.322)[0]; continue; } if (z > 1.8 && Math.abs(Math.abs(x) - 0.565) < 0.075 && Math.abs(y - 0.385) < 0.024 && (name === 'lamp' || C && C.getX(i / 3) < 0.003)) { p[i + 1] = y + LIFT * down(0.385)[0]; continue; }
+    if (C && n[i + 1] < -0.5 && y < 0.30 && C.getX(i / 3) < 0.02 && name === 'ext' && !(Math.abs(x) > 0.40 && z > 1.42)) C.setXYZ(i / 3, 0.030, 0.030, 0.031); /* more of the floor is seen now: dark grey plastic, not a black hole; behind the wheels it stays black, or it makes stripes with the lining above the tyres */ else if (C && name === 'ext' && z > 1.85 && y > 0.235 && y < 0.285 && Math.abs(x) < 0.55 && C.getX(i / 3) < 0.02) { C.setXYZ(i / 3, 0.055, 0.055, 0.057); } /* its lower edge catches a little light */ const c = 1 + 0.3 * ramp(0.60, 0.69, Math.abs(x)), [w, dw] = along(z).map(q => q * c), [l, dl] = down(y), ny = n[i + 1] / (1 + LIFT * w * dl), nz = n[i + 2] - ny * LIFT * dw * l, q = Math.hypot(n[i], ny, nz) || 1; p[i + 1] = y + LIFT * w * l; n[i] /= q; n[i + 1] = ny / q; n[i + 2] = nz / q; } };
+/** The wheel arches reach into the cabin. Carpet and rear seat came through their lining and stood beside the tyre as black teeth: what lies inside an arch is cut away. Exact cut against a prism just outside the lining, inner end at x 0.444; phones get fewer sides */
+const carve = (g, sides, s = -1.255, sg = -1) => { const PR = Array.from({ length: sides }, (_, i) => [Math.cos(i * Math.PI * 2 / sides), Math.sin(i * Math.PI * 2 / sides)]), RP = 0.3645, a = g.attributes, names = Object.keys(a), P = a.position.array, n0 = a.position.count, more = Object.fromEntries(names.map(k => [k, []])), same = new Map(); let n = n0;
+  const list = J => { const add = [], gone = [], x = i => sg * P[i * 3], y = i => P[i * 3 + 1] - 0.305, z = i => P[i * 3 + 2]; for (let q = 0; q < J.length; q += 3) { const i = J[q], j = J[q + 1], k = J[q + 2]; if (x(i) < 0.444 && x(j) < 0.444 && x(k) < 0.444 || y(i) > RP && y(j) > RP && y(k) > RP) continue; if (Math.min(z(i), z(j), z(k)) - s > RP || Math.max(z(i), z(j), z(k)) - s < -RP) continue;
+      // a corner is three shares of the old corners; d < 0 is inside
+      const T = [i, j, k], planes = [w => 0.444 - sg * w.reduce((v, e, r) => v + e * P[T[r] * 3], 0), ...PR.map(([c, d]) => w => w.reduce((v, e, r) => v + e * (c * (z(T[r]) - s) + d * y(T[r])), 0) - RP)], keep = []; let inside = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+      for (const f of planes) { const d = inside.map(f), A = [], B = []; for (let u = 0; u < inside.length; u++) { const v = (u + 1) % inside.length; (d[u] < 0 ? A : B).push(inside[u]); if (d[u] < 0 !== d[v] < 0) { const t = d[u] / (d[u] - d[v]), c = inside[u].map((e, r) => e + (inside[v][r] - e) * t); A.push(c); B.push(c); } } if (B.length > 2) keep.push(B); inside = A; if (inside.length < 3) break; }
+      if (inside.length < 3) continue; gone.push(q);
+      const at = w => { const r = w.findIndex(e => e > 0.999999); if (r >= 0) return T[r]; const V = {}; let key = ''; for (const m of names) { const o = a[m], s = o.itemSize; V[m] = []; for (let e = 0; e < s; e++) { const v = w[0] * o.array[i * s + e] + w[1] * o.array[j * s + e] + w[2] * o.array[k * s + e]; V[m].push(v); key += Math.round(v * (o.normalized ? 0.01 : 4e3)) + ' '; } } const b = same.get(key); if (b !== undefined) return b; for (const m of names) more[m].push(...V[m]); same.set(key, n); return n++; };
+      for (const B of keep) { const id = B.map(at); for (let u = 1; u < id.length - 1; u++) add.push(id[0], id[u], id[u + 1]); } }
+    if (!gone.length) return J; const o = new Uint32Array(J.length - gone.length * 3 + add.length); let from = 0, to = 0; for (const q of [...gone, J.length]) { o.set(J.subarray(from, q), to); to += q - from; from = q + 3; } o.set(add, to); return o; };
+  const old = g.index.array, L = g.userData.lite, J = list(old), K = L && L !== old ? list(L) : J; const next = () => sg < 0 ? carve(g, sides, s, 1) : s < 0 && carve(g, sides, -s); if (J === old && (!L || K === L)) return next(); /* one arch after the other: a piece of carpet may reach from one to the next */ for (const k of names) { const o = a[k], A = new o.array.constructor(n * o.itemSize), whole = !(o.array instanceof Float32Array); A.set(o.array); more[k].forEach((v, i) => { A[n0 * o.itemSize + i] = whole ? Math.round(v) : v; }); g.setAttribute(k, new THREE.BufferAttribute(A, o.itemSize, o.normalized)); }
+  const IA = n > 65535 ? Uint32Array : Uint16Array, fit = l => l instanceof IA ? l : new IA(l); g.setIndex(new THREE.BufferAttribute(fit(J), 1)); if (L) g.userData.lite = L === old ? g.index.array : fit(K); next(); };
+/** Rubber seal between windscreen, bonnet and the plastic under the wipers. The mesh of the panes ends there in teeth of 2.4 cm (one cell of the grid); the seal lies over them. [x, front edge, rear edge, height of its four lines: the skin there, 1.2 to 3.2 mm up, the rear edge 5.2 mm under the glass] */
+const SEAL = [[0, -1.0335, -0.9995, 0.9763, 0.9785, 0.9803, 0.9735], [0.08, -1.032, -0.9985, 0.9762, 0.9784, 0.9801, 0.9733], [0.16, -1.0255, -0.994, 0.9758, 0.9781, 0.9797, 0.9727], [0.24, -1.015, -0.986, 0.975, 0.9773, 0.9788, 0.9717], [0.32, -1.0015, -0.9745, 0.9737, 0.976, 0.9774, 0.9703], [0.4, -0.9845, -0.96, 0.972, 0.9742, 0.9756, 0.9683], [0.46, -0.969, -0.9465, 0.9704, 0.9727, 0.9739, 0.9665], [0.5, -0.9575, -0.937, 0.9692, 0.9714, 0.9725, 0.9649], [0.53, -0.947, -0.9265, 0.9679, 0.9702, 0.9716, 0.9641], [0.56, -0.933, -0.9135, 0.9674, 0.9697, 0.9712, 0.9638], [0.595, -0.915, -0.896, 0.9667, 0.9692, 0.971, 0.9637], [0.63, -0.8935, -0.8745, 0.9662, 0.969, 0.9715, 0.9649], [0.66, -0.8755, -0.8565, 0.9657, 0.969, 0.9723, 0.9664], [0.69, -0.8565, -0.8375, 0.9656, 0.9696, 0.9742, 0.9689], [0.71, -0.842, -0.8235, 0.9663, 0.971, 0.9769, 0.972], [0.722, -0.83, -0.811, 0.9681, 0.9739, 0.9806, 0.9757], [0.731, -0.816, -0.796, 0.9717, 0.9787, 0.9854, 0.9802]];
+const seal = g => { const a = g.attributes, n0 = a.position.count, N = SEAL.length * 2 - 1, n = N * 4, P = [], I = [], tone = new THREE.Color(0x0a0a0b), add = [-0.15, 0.22, 0.72, 1]; for (let i = 0; i < N; i++) { const q = i - SEAL.length + 1, r = SEAL[Math.abs(q)], x = q < 0 ? -r[0] : r[0]; add.forEach((t, j) => P.push(x, r[3 + j], r[1] + (r[2] - r[1]) * t)); }
+  for (let i = 0; i < N - 1; i++) for (let j = 0; j < 3; j++) { const o = n0 + i * 4 + j; I.push(o, o + 1, o + 4, o + 1, o + 5, o + 4); } const t = new THREE.BufferGeometry(); t.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); t.setIndex(I.map(i => i - n0)); t.computeVertexNormals(); const nn = t.attributes.normal.array;
+  for (const k in a) { const o = a[k], s = o.itemSize, A = new o.array.constructor((n0 + n) * s), top = o.normalized ? 65535 : 1; A.set(o.array); for (let i = 0; i < n; i++) for (let e = 0; e < s; e++) A[(n0 + i) * s + e] = k === 'position' ? P[i * 3 + e] : k === 'normal' ? nn[i * 3 + e] : k === 'color' ? (e > 2 ? 1 : [tone.r, tone.g, tone.b][e]) * top : k === 'aId' ? 0.66 : 0; g.setAttribute(k, new THREE.BufferAttribute(A, s, o.normalized)); }
+  const grow = J => { const K = new (n0 + n > 65535 ? Uint32Array : Uint16Array)(J.length + I.length); K.set(J); K.set(I, J.length); return K; }, old = g.index.array, L = g.userData.lite, J = grow(old); g.setIndex(new THREE.BufferAttribute(J, 1)); if (L) g.userData.lite = L === old ? J : grow(L); };
+/** Stance, look only: the physics keeps wheel radius, track and ride height. DROP = metres that the body is drawn lower. Rims, discs and calipers grow by RIM about the axle (19 inch), the tyre keeps its outer radius of 0.305 and gets a lower side wall, and it is wider towards the inside, where nothing can touch the arch */
+export const DROP = 0.036, RIM = 1.18, TWIST = 0.32;
+
+// Sweep the paired spokes towards the rim. Correct the normals for the
+// radial change of angle so the machined bevel reflects a continuous arc.
+function sweepSpokes(p, n, color) {
+  for (let i = 0; i < p.length; i += 3) {
+    const y = p[i + 1], z = p[i + 2], r = Math.hypot(y, z);
+    const t = Math.min(1, Math.max(0, (r - 0.055) / 0.147));
+    const a = TWIST * t * t * (3 - 2 * t), c = Math.cos(a), s = Math.sin(a);
+    const slope = TWIST * 6 * t * (1 - t) / 0.147;
+    const radial = slope * (y * n[i + 2] - z * n[i + 1]) / r;
+    const ny = n[i + 1] - y * radial, nz = n[i + 2] - z * radial;
+    const len = Math.hypot(n[i], ny, nz) || 1;
+    p[i + 1] = y * c - z * s;
+    p[i + 2] = z * c + y * s;
+    n[i] /= len;
+    n[i + 1] = (ny * c - nz * s) / len;
+    n[i + 2] = (nz * c + ny * s) / len;
+    if (color && color.getX(i / 3) > 0.4) color.setXYZ(i / 3, 0.84, 0.87, 0.90);
+  }
+}
+const sport = (name, g) => { if (!/^(tyre|rim|spokes|caliper)$/.test(name)) return; const p = g.attributes.position.array, n = g.attributes.normal.array, R = 0.305, side = (R - 0.198 * RIM) / (R - 0.198), C = g.attributes.color;
+  if (name === 'spokes') sweepSpokes(p, n, C);
+  for (let i = 0; i < p.length; i += 3) { const r = Math.hypot(p[i + 1], p[i + 2]) || 1e-9, k = name === 'tyre' ? (R - (R - r) * side) / r : RIM; p[i + 1] *= k; p[i + 2] *= k; if (name === 'tyre') { n[i + 1] /= side; n[i + 2] /= side; const l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; } if (name === 'tyre' ? p[i] < 0 : name === 'rim' && p[i] < -0.04) p[i] *= 1.16; }
+  if (name === 'caliper' && C) for (let i = 0; i < C.count; i++) {
+    if (C.getX(i) > 0.2 && C.getY(i) < 0.02) C.setXYZ(i, 1, 0.014, 0.006);
+  }
+  if (name === 'rim' && C) { const swap = [[0x5a4c42, 0x5b5e62], [0x4a413a, 0x2d2f32]].map(q => q.map(h => new THREE.Color(h))); for (let i = 0; i < C.count; i++) for (const [a, b] of swap) if (Math.abs(C.getX(i) - a.r) + Math.abs(C.getY(i) - a.g) + Math.abs(C.getZ(i) - a.b) < 0.003) { C.setXYZ(i, b.r, b.g, b.b); break; } } }; // edge and hat of the discs: clean dark steel instead of rust
+/** phone level: only the vertices that the coarse index list uses. Their order stays, dents and mirrors work as before */
+const slim = g => { const I = g.index.array, n = g.attributes.position.count, map = new Int32Array(n).fill(-1); for (let i = 0; i < I.length; i++) map[I[i]] = 0; let m = 0; for (let i = 0; i < n; i++) if (!map[i]) map[i] = m++; if (m === n) return; for (const k in g.attributes) { const a = g.attributes[k], s = a.itemSize, b = new a.array.constructor(m * s); for (let i = 0; i < n; i++) if (map[i] >= 0) for (let e = 0; e < s; e++) b[map[i] * s + e] = a.array[i * s + e]; g.setAttribute(k, new THREE.BufferAttribute(b, s, a.normalized)); } const J = new (m > 65535 ? Uint32Array : Uint16Array)(I.length); for (let i = 0; i < I.length; i++) J[i] = map[I[i]]; g.setIndex(new THREE.BufferAttribute(J, 1)); if (g.userData.lite) g.userData.lite = J; };
+/** phones: the third index lists (bake_phone.mjs writes the file, format there), or null: then the coarse ones stay */
+const lists = async () => { try { const r = await fetch(`${import.meta.env?.BASE_URL ?? '/'}data/car_phone.bin`); if (!r.ok) throw new Error(String(r.status)); const bytes = await unzip(await r.blob()), n = new DataView(bytes.buffer).getUint32(0, true); return { bytes, from: 4 + n, head: JSON.parse(new TextDecoder().decode(bytes.subarray(4, 4 + n))) }; } catch (e) { console.warn('[car] car_phone.bin not usable, the coarse shape stays:', e.message); return null; } };
+export async function loadGeometry(light = false, S = null, tiny = false) {
+  const out = {};
+  try {
+    const plain = async () => { const r = await fetch(new URL('./car.bin', import.meta.url)); if (!r.ok) throw new Error(String(r.status)); return (await unzip(await r.blob())).buffer; };
+    const few = light && tiny ? await lists() : null, coarse = (q, v, t) => { if (q?.v !== v || q.t !== t) return null; const b = few.bytes, I = new (v > 65535 ? Uint32Array : Uint16Array)(q.n); let top = 0, p = few.from + q.at; for (let i = 0; i < q.n; i++) { let k = 0, sh = 0, c; do { c = b[p++]; k |= (c & 127) << sh; sh += 7; } while (c > 127); I[i] = top - (k & 1 ? -(k + 1) / 2 : k / 2); if (I[i] >= top) top = I[i] + 1; } return I; }; /* phone level: a third list, see bake_phone.mjs; if it does not belong to this car.bin, the coarse one stays */
+    const buf = await packed(`${import.meta.env?.BASE_URL ?? '/'}data/car_p.bin`) ?? await plain(), n = new Uint32Array(buf, 0, 1)[0], head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n)));
+    if (S?.due) await S.rest(); let o = 4 + n + (4 - n % 4) % 4; const get = (T, c) => { const a = new T(buf, o, c); o += a.byteLength + (4 - a.byteLength % 4) % 4; return a; }, mine = a => tiny ? a.slice() : a; /* phones: a buffer of its own for every list, else one small list that stays keeps the whole file in memory */
+    for (const h of head) {
+      const g = new THREE.BufferGeometry(), v = h.v, P = get(Uint16Array, v * 3), N = get(Int16Array, v * 3), p = new Float32Array(v * 3), nn = new Float32Array(v * 3); for (let i = 0; i < v * 3; i++) { p[i] = h.min[i % 3] + P[i] * h.s; nn[i] = N[i] / 32767; }
+      g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(nn, 3)); if (h.uv) g.setAttribute('uv', new THREE.BufferAttribute(mine(get(Float32Array, v * 2)), 2)); if (h.c) g.setAttribute('color', new THREE.BufferAttribute(wide(get(Uint16Array, v * 3)), 4, true)); if (h.id) g.setAttribute('aId', new THREE.BufferAttribute(mine(get(Float32Array, v)), 1));
+      const IA = v > 65535 ? Uint32Array : Uint16Array, full = get(IA, h.t * 3), lite = h.l ? mine(get(IA, h.l * 3)) : null; g.setIndex(new THREE.BufferAttribute(light && lite ? lite : mine(full), 1)); if (lite) g.userData.lite = lite; /* the door mirrors draw the coarse version */ if (few) { const q = coarse(few.head[h.name], v, h.t); if (q) { g.setIndex(new THREE.BufferAttribute(q, 1)); g.userData.lite = q; } } if (light && tiny) slim(g); raise(h.name, g); sport(h.name, g); if (h.name === 'ext') seal(g); else if (h.name === 'trim' || h.name === 'cloth') { carve(g, tiny ? 10 : 16); if (light && tiny) slim(g); } g.computeBoundingSphere(); out[h.name] = g; if (S?.due) await S.rest();
+    }
+    if (tiny) free(buf, few?.bytes ?? []); return out;
+  } catch (e) { console.warn('[car] car.bin unavailable, building geometry now:', e.message); const b = buildGeometry(); for (const k in b) { const q = out[k] = b[k].build({ id: true }), c = q.attributes.color; if (c) { const o = new Float32Array(c.count * 4).fill(1); for (let i = 0; i < c.count; i++) { o[i * 4] = c.array[i * 3]; o[i * 4 + 1] = c.array[i * 3 + 1]; o[i * 4 + 2] = c.array[i * 3 + 2]; } q.setAttribute('color', new THREE.BufferAttribute(o, 4)); } raise(k, q); sport(k, q); if (k === 'ext') seal(q); else if (k === 'trim' || k === 'cloth') carve(q, 16); } return out; }
+}
+void K;

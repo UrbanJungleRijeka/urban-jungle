@@ -1,0 +1,13 @@
+// Packs our own generated poster, billboard, tag and sticker artwork into public/textures/props_art.webp (2048 x 1024, with alpha). Layout: src/world/props/art.js.
+//   node tools/bake_props_art.mjs <folder with p0..p5.png (2:3), b0..b2.png (3:2), tags.png (4 x 2 on white), stick.png (4 x 4 on white)>
+import { execFileSync } from 'node:child_process'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path';
+const src = process.argv[2], tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'art-')), M = a => execFileSync('magick', a, { stdio: ['ignore', 'pipe', 'inherit'] }).toString(), layers = [], put = (f, x, y) => layers.push('(', f, ')', '-geometry', `+${x}+${y}`, '-composite'), t = n => path.join(tmp, n + '.png');
+for (let k = 0; k < 6; k++) { M([`${src}/p${k}.png`, '-resize', '320x480!', t('p' + k)]); put(t('p' + k), 128 + k * 320, 0); }
+for (let k = 0; k < 3; k++) { M([`${src}/b${k}.png`, '-resize', '420x280!', t('b' + k)]); put(t('b' + k), k * 420, 480); }
+// ink on white: how far a pixel is from white becomes its opacity, colour is taken back to full strength
+M([`${src}/tags.png`, '-resize', '1024x', '-gravity', 'center', '-extent', '1024x684', t('tags')]); const [w, h] = M(['identify', '-format', '%w %h', t('tags')]).split(' ').map(Number);
+for (let k = 0; k < 8; k++) { const f = t('t' + k), cw = w / 4 | 0, ch = h / 2 | 0; M([t('tags'), '-crop', `${cw}x${ch}+${(k % 4) * cw}+${(k >> 2) * ch}`, '+repage', '-alpha', 'set', '(', '+clone', '-colorspace', 'HSL', '-channel', 'B', '-separate', '-negate', '-level', '4%,38%', ')', '-alpha', 'off', '-compose', 'CopyOpacity', '-composite', '-compose', 'Over', '-resize', '250x186', '-background', 'none', '-gravity', 'center', '-extent', '256x192', f]); put(f, k * 256, 762); }
+// stickers: only the white around them goes
+M([`${src}/stick.png`, '-bordercolor', 'white', '-border', '1', '-alpha', 'set', '-fill', 'none', '-fuzz', '5%', '-draw', 'alpha 0,0 floodfill', '-shave', '1x1', t('stick')]); const [sw] = M(['identify', '-format', '%w %h', t('stick')]).split(' ').map(Number);
+for (let k = 0; k < 16; k++) { const f = t('s' + k), c = sw / 4 | 0; M([t('stick'), '-crop', `${c}x${c}+${(k % 4) * c}+${(k >> 2) * c}`, '+repage', '-resize', '94x94', '-background', 'none', '-gravity', 'center', '-extent', '98x98', f]); put(f, 1262 + (k % 8) * 98, 482 + (k >> 3) * 98); }
+M(['-size', '2048x1024', 'xc:none', ...layers, '-define', 'webp:alpha-quality=90', '-quality', '84', 'public/textures/props_art.webp']); fs.rmSync(tmp, { recursive: true }); console.log((fs.statSync('public/textures/props_art.webp').size / 1024).toFixed(0) + ' kB');

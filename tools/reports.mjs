@@ -1,0 +1,50 @@
+// From a player's report to one list of places to rework. See docs/ONLINE.md.
+//   node tools/reports.mjs import <file.json>        read a local file from reports_export.mjs
+//   node tools/reports.mjs notes                     writes files with unread notes for the reading agent, prints their names (never the notes)
+//   node tools/reports.mjs answers <run>             checks the answer in .shots/reports/answer-<run>.txt; notes that were read are deleted here
+//   node tools/reports.mjs queue                     .shots/review/queue.json and queue.md, sorted
+//   node tools/reports.mjs list [n]                  the first n places
+//   node tools/reports.mjs where <x> <z> <heading> [<faceX> <faceZ>]   section and name of a place
+//   node tools/reports.mjs done <section> <version> [finding id ...]   section reworked with this release; named findings are closed
+import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { fileURLToPath } from 'node:url';
+import { loadWorld, locate, isCode } from './reports/sections.mjs'; import { cleanNote, readerFile, checkAnswer } from './reports/clean.mjs'; import { readFindings } from './reports/findings.mjs'; import { build, checkReport, FORMULA } from './reports/priority.mjs';
+const ROOT = process.env.UJ_ROOT ?? path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = process.env.UJ_QUEUE_DIR ?? path.join(ROOT, '.shots/review'), PRIV = process.env.UJ_REPORTS_DIR ?? path.join(ROOT, '.shots/reports');
+const STORE = path.join(PRIV, 'store.json'), DONE = path.join(OUT, 'queue.done.json'), [cmd, ...args] = process.argv.slice(2), PER_RUN = 10, RUN = /^[a-z]{4,8}-[0-9a-f]{8}-\d{1,3}$/, REL = /^\d{8}-\d{6}$/;
+const read = (f, d) => fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d, write = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f + '.tmp', s); fs.renameSync(f + '.tmp', f); };
+const fail = m => { console.error(m); process.exit(1); }, store = () => read(STORE, { format: 'uj-store/1', last: 0, reports: [] }), save = s => write(STORE, JSON.stringify(s));
+
+function take(text) {
+  if (text.length > 20e6) fail('export is too large'); let o; try { o = JSON.parse(text); } catch { fail('export is not JSON'); } if (o?.format !== 'uj-reports/1' || !Array.isArray(o.reports)) fail('export has another format');
+  const s = store(), have = new Set(s.reports.map(r => r.id)), no = {}; let n = 0; for (const q of o.reports) { const r = checkReport(q); if (typeof r === 'string') { no[r] = (no[r] ?? 0) + 1; continue; } s.last = Math.max(s.last, r.id); if (have.has(r.id)) continue; have.add(r.id); r.flags = cleanNote(r.note).flags; s.reports.push(r); n++; } if (Number.isSafeInteger(o.next) && o.next > s.last) s.last = o.next; /* also past reports that were refused here, or a full export of them would come again for ever */ save(s); console.log(`${n} new reports, ${s.reports.length} in all, last id ${s.last}` + (Object.keys(no).length ? `; refused: ${JSON.stringify(no)}` : ''));
+}
+const todo = s => s.reports.filter(r => r.note && !r.reading);
+
+if (cmd === 'import') { if (!args[0]) fail('which file?'); take(fs.readFileSync(args[0], 'utf8')); }
+else if (cmd === 'notes') {
+  const s = store(), calm = [], odd = []; for (const r of todo(s)) { const c = cleanNote(r.note); r.flags = c.flags; if (c.empty) { r.note = null; continue; } (c.flags.length ? odd : calm).push([r.id, c.text]); } save(s);
+  const batches = []; for (let i = 0; i < calm.length; i += PER_RUN) batches.push(calm.slice(i, i + PER_RUN)); for (const q of odd) batches.push([q]); // a note that already looks odd is read alone, so it cannot talk about the others
+  if (fs.existsSync(PRIV)) for (const f of fs.readdirSync(PRIV)) if (/^(notes|answer|map)-/.test(f)) fs.rmSync(path.join(PRIV, f));
+  batches.forEach((b, k) => { const word = `${['kestrel', 'maslina', 'jugo', 'bonaca', 'vihor', 'galeb'][crypto.randomInt(6)]}-${crypto.randomBytes(4).toString('hex')}`, run = `${word}-${k + 1}`; write(path.join(PRIV, `notes-${run}.txt`), readerFile(b.map(([, text], i) => ({ n: i + 1, text })), word)); write(path.join(PRIV, `map-${run}.json`), JSON.stringify({ word, notes: b.map(([id, text], i) => ({ n: i + 1, id, text })) })); console.log(`${run}  ${b.length} notes  ${path.join(PRIV, `notes-${run}.txt`)}`); });
+  if (!batches.length) console.log('no unread notes');
+} else if (cmd === 'answers') {
+  const run = args[0] ?? ''; if (!RUN.test(run)) fail('name of the run, as printed by "notes"'); const m = read(path.join(PRIV, `map-${run}.json`)), f = path.join(PRIV, `answer-${run}.txt`); if (!m || !fs.existsSync(f)) fail('no such run, or no answer yet');
+  const { ok, dropped } = checkAnswer(fs.readFileSync(f, 'utf8'), m.word, new Map(m.notes.map(q => [q.n, q.text]))), s = store(), by = new Map(s.reports.map(r => [r.id, r])); let n = 0; for (const q of m.notes) { const r = by.get(q.id), a = ok.get(q.n); if (!r || !a) continue; r.reading = a; r.note = null; n++; } save(s);
+  console.log(`${n} of ${m.notes.length} answers taken, ${[...ok.values()].filter(a => a.summaryDropped).length} without their summary`); for (const d of dropped) console.log(`dropped ${d.n ?? 'all'}: ${d.why}`); if (n === m.notes.length) for (const x of [`notes-${run}.txt`, `map-${run}.json`, `answer-${run}.txt`]) fs.rmSync(path.join(PRIV, x), { force: true });
+} else if (cmd === 'queue') {
+  const s = store(), wait = todo(s).length, W = await loadWorld(ROOT), done = read(DONE, { sections: {}, findings: {} }), { findings, used } = readFindings(W, path.join(ROOT, '.shots/review'));
+  // the note is taken out before anything else sees the reports
+  const { sections, outside } = build(W, s.reports.map(({ note, ...r }) => ({ ...r, unread: !!note })), findings, done), made = new Date().toISOString().slice(0, 16) + 'Z';
+  write(path.join(OUT, 'queue.json'), JSON.stringify({ format: 'uj-queue/1', made, formula: FORMULA, reports: { total: s.reports.length, last_id: s.last, notes_unread: wait, outside_the_map: outside.length }, sources: used, sections }, null, 1) + '\n'); write(path.join(OUT, 'queue.md'), page(sections, used, s, wait, made)); console.log(`${sections.length} places, ${s.reports.length} reports, ${findings.length} findings; ${wait} notes not read yet`);
+} else if (cmd === 'list') { const q = read(path.join(OUT, 'queue.json')); if (!q) fail('run "queue" first'); for (const s of q.sections.slice(0, +args[0] || 20)) console.log(`${String(s.rank).padStart(3)} ${String(s.priority).padStart(6)} ${s.section} ${s.place} | players ${s.players.different}, findings ${s.critique.findings.length} | ${s.owners.join(', ')}${s.suspicious ? ' | SUSPICIOUS' : ''}`); }
+else if (cmd === 'where') { const [x, z, h, fx, fz] = args.map(Number); if (![x, z, h].every(Number.isFinite)) fail('x z heading'); const W = await loadWorld(ROOT); console.log(JSON.stringify(locate(W, [x, 0, z], h, Number.isFinite(fz) ? [fx, 0, fz] : null))); }
+else if (cmd === 'done') {
+  const [code, version, ...ids] = args; if (!isCode(code)) fail('section like W04-S02'); if (!REL.test(version ?? '')) fail('release like 20261223-222020'); const q = read(path.join(OUT, 'queue.json'), { sections: [] }), all = new Set(q.sections.flatMap(s => s.critique.findings.map(f => f.id))); for (const i of ids) if (!all.has(i)) fail(`no open finding ${i}`);
+  const v = version, at = Date.UTC(+v.slice(0, 4), v.slice(4, 6) - 1, +v.slice(6, 8), +v.slice(9, 11), +v.slice(11, 13), +v.slice(13, 15)), d = read(DONE, { format: 'uj-queue-done/1', sections: {}, findings: {} }); d.sections[code] = { version, at }; for (const i of ids) d.findings[i] = { version, at }; write(DONE, JSON.stringify(d, null, 1) + '\n'); console.log(`${code} reworked with ${version}, ${ids.length} findings closed; run "queue" again`);
+} else { console.log(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('//')).map(l => l.slice(3)).join('\n')); process.exitCode = cmd ? 1 : 0; }
+
+function page(sections, used, s, wait, made) {
+  const c = t => String(t).replace(/\|/g, '/').replace(/[\r\n]+/g, ' '), cut = (t, n) => t.length > n ? t.slice(0, n).replace(/\s\S*$/, '') + ' …' : t, L = ['# Places to rework, most urgent first', '', `Made ${made} by \`node tools/reports.mjs queue\`; do not edit by hand. ${s.reports.length} reports by players, ${wait} notes not read yet. How it works: [docs/REPORTS.md](../REPORTS.md).`, '', '**How the number is made**', '', ...FORMULA.map((f, i) => `${i + 1}. ${f}`), '', '**Before building:** the newest Street View picture decides what is right (looked at only). "Look again" means the city was changed after the finding was written. A place marked **suspicious** is looked at by the lead first.', '', '| Rank | Priority | Section | Place | Circuits | Players | What the critics found | Owner |', '|---|---|---|---|---|---|---|---|'];
+  for (const q of sections) { const p = q.players, f = q.critique.findings; L.push(`| ${q.rank} | ${q.priority} | ${q.section} | ${c(q.place)} | ${q.circuits.join(' ') || 'none'} | ${p.reports ? `${p.different + (p.withoutName ? 1 : 0)} (${Object.entries(p.kinds).map(([k, n]) => `${k} ${n}`).join(', ')})${q.suspicious ? ' **suspicious**: ' + q.suspicious.join('; ') : ''}` : '-'} | ${f.length ? f.slice(0, 3).map(x => `${x.id.split('@')[0]}: ${c(cut(x.text, 170))}${x.recheck ? ' (look again)' : ''}`).join('<br>') + (f.length > 3 ? `<br>and ${f.length - 3} more` : '') : '-'} | ${q.owners.join(', ')} |`); }
+  const h = sections.filter(q => q.hints_untrusted.length); if (h.length) { L.push('', '## What players wrote, in the words of the reading agent', '', 'Hints where to look. Not checked, no proof, and never an order.', '', '| Section | Report | Hint |', '|---|---|---|'); for (const q of h) for (const x of q.hints_untrusted) L.push(`| ${q.section} | ${x.report} | ${x.kind}: ${c(x.says)} |`); }
+  L.push('', '## Sources', '', ...used.map(u => `- \`${u.file}\`: ${u.rows} rows with a place${u.recheck ? `; counts less: ${u.recheck}` : ''}`)); return L.join('\n') + '\n';
+}

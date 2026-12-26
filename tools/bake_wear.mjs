@@ -1,0 +1,12 @@
+// node tools/bake_wear.mjs   -> public/data/wear.bin: what traffic and repairs did to the asphalt (src/world/streets/wear.js). About 10 seconds, no browser.
+// tools/wear_poles.json: feet of posts [x, z, radius, kind], given by the props.
+// Run again after changes to city.json or to the stop lines (after tools/bake_streets.mjs). An old file does no harm: marks would lie a little beside their stop line.
+import { setPriority } from 'node:os'; setPriority(10);
+import fs from 'node:fs'; import zlib from 'node:zlib'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'), imp = p => import(pathToFileURL(path.join(root, 'src', p))), data = f => path.join(root, 'public/data', f), t0 = Date.now();
+const { buildWear, buildFoot, packWear, unpackWear } = await imp('world/streets/wear.js'), { amend } = await imp('world/streets/zones.js'), { stampOf } = await imp('core/load.js'), { open } = await imp('world/streets/pack.js');
+const text = fs.readFileSync(data('city.json'), 'utf8'), city = JSON.parse(text); amend(city);
+const raw = zlib.gunzipSync(fs.readFileSync(data('streets.bin'))), head = open(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), poles = JSON.parse(fs.readFileSync(path.join(root, 'tools/wear_poles.json'))), w = { ...buildWear(city, head.stopLines), ...buildFoot(city, poles) }, bin = packWear(w, stampOf(text)), gz = zlib.gzipSync(bin, { level: 9 }), back = unpackWear(bin);
+{ let bad = 0; for (let i = 0; i < w.frame.length; i++) if (w.frame[i] !== back.frame[i]) bad++; for (let i = 0; i < w.lane.length; i += 4) if ((back.frame[i + 1] & 15 || back.frame[i + 2]) && (Math.abs((w.lane[i] << 8 | w.lane[i + 1]) - (back.lane[i] << 8 | back.lane[i + 1])) > 32 || w.lane[i + 2] !== back.lane[i + 2])) bad++; for (const k of ['wall', 'pole']) for (let i = 0; i < w[k].length; i++) if (Math.abs(w[k][i] - back[k][i]) > 1) bad++; w.rows.forEach((v, i) => { if (v !== back.rows[i]) bad++; }); if (bad) throw new Error(bad + ' values do not survive packing'); }
+if (!process.argv.includes('--dry')) { fs.writeFileSync(`${data('wear.bin')}.tmp`, gz); fs.renameSync(`${data('wear.bin')}.tmp`, data('wear.bin')); }
+console.log(JSON.stringify(w.stats), 'stop lines', head.stopLines.length, 'wear.bin', (gz.length / 1e6).toFixed(2), 'MB', ((Date.now() - t0) / 1000).toFixed(1), 's');
