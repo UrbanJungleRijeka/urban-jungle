@@ -2,9 +2,11 @@
 // the shaders divide by alpha first and square afterwards, which keeps cut-out edges clean at every mip level.
 import * as THREE from 'three';
 import { RUN } from '../../core/device.js';
+import { KTX, ktx } from '../../core/ktx.js';
 const cache = new Map();
 export function atlasTex(ctx, name) {
   const file = `${name}${ctx.quality.name === 'low' ? '_low' : ''}.webp`; if (cache.has(file)) return cache.get(file);
+  if (KTX.on) { const c = ktx(name, { aniso: ctx.quality.aniso, repeat: false }); cache.set(file, c); jobs.push(c.ready); /* the city waits for it, as for the others */ return c; } // its colours are multiplied by alpha already
   const t = new THREE.TextureLoader().load(`${import.meta.env?.BASE_URL ?? '/'}textures/${file}`, undefined, undefined, () => console.error('missing texture', file));
   t.premultiplyAlpha = true; t.anisotropy = ctx.quality.aniso; cache.set(file, t); return t;
 }
@@ -38,6 +40,7 @@ let open = null; const gate = RUN.lite ? new Promise(r => { open = r; }) : null;
 let scans = null, rooms = null, row = Promise.resolve(); const jobs = [], inTurn = f => RUN.lite ? row = row.then(f, f) : f(); // phones: one after another
 export const scansReady = () => Promise.all(jobs);
 const stack = (ctx, name, layers) => {
+  if (KTX.on) { const t = ktx(name, { layers, aniso: ctx.quality.aniso }); jobs.push(t.ready); return t; }
   const low = ctx.quality.name === 'low' || ctx.quality.name === 'medium' ? '_low' : '', t = new THREE.DataArrayTexture(null, 1, 1, 1); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = ctx.quality.aniso; t.name = name;
   const file = () => fetch(`${import.meta.env?.BASE_URL ?? '/'}textures/${name}${low}.webp`).then(r => { if (!r.ok) throw new Error(r.status); return r.blob(); });
   if (globalThis.createImageBitmap) { const early = gate && file(); early?.catch(() => {}); /* reported below */ jobs.push(inTurn(() => (gate ? gate.then(() => early) : file()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' })).then(b => { const I = t.image = { data: b, width: b.width, height: b.height / layers, depth: layers }; t.needsUpdate = true; if (RUN.lite) { t.onUpdate = () => { t.onUpdate = null; b.close(); t.source.data = { ...I, data: null }; }; /* the card has it */ ctx.renderer.initTexture(t); /* now, before the next one is unpacked */ } }).catch(e => console.error('missing texture', name, e)))); }

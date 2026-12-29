@@ -49,7 +49,7 @@ vec4 goods(int kind, vec2 q, vec2 par, uint sd, vec2 w, float gd) {
 `;
 export const ROOM_GLSL = room(true);
 /* for the landmarks. q.x to the viewer's right from the bay centre, q.y from the shop floor; kinds 1..10. rgb albedo, a = how strongly it is lit */
-export const SHOP_GLSL = /* glsl */`${room(false)}
+export const SHOP_GLSL = /* glsl */`${room(true)}
 vec4 shopRoom(vec2 q, vec2 par, vec2 size, int kind, uint sd, vec2 w) {
   kind = clamp(kind, 1, 10); int K = kind; if ((sd & 3u) == 1u) K = kind == 3 ? 26 : kind == 2 ? 27 : kind == 5 ? 25 : kind == 7 ? 19 : kind == 4 ? 18 : kind; else if ((sd & 3u) == 2u) K = kind == 3 ? 22 : kind == 2 ? 16 : kind == 9 ? 12 : kind == 6 ? 15 : kind;
   vec2 a = vec2(-q.x, q.y), b = vec2(-par.x, par.y); vec3 S = vec3(max(size.x, size.y * 1.45), size.y, 5.);

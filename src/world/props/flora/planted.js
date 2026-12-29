@@ -1,7 +1,7 @@
 // The finished planting: every plant, trunk and claimed spot of the city, computed once by tools/bake_flora/planting.mjs and only copied into the buffers here.
 // Without it (file missing, ?planting=live, or made for another ground) plant.js and cover.js plant the city as before: about 3.5 s of work, same result.
 // No imports: the tool reads its own file back with the same code.
-export const STAMP = '5071952a4d'; // written by tools/bake_flora/bake.mjs: what the browser cache goes by. After a change of the plants themselves set it to 'none' (the game sees changed ground and solids by itself, not changed plants), then bake
+export const STAMP = 'ec6445db06'; // written by tools/bake_flora/bake.mjs: what the browser cache goes by. After a change of the plants themselves set it to 'none' (the game sees changed ground and solids by itself, not changed plants), then bake
 const MAGIC = 0x31504c46, CELL = 32, STEP = 16, LEVEL = { 0.5: 'l', 0.8: 'm', 1: 'h' };
 export const fileOf = dens => `flora_plants_${LEVEL[dens]}.bin`;
 

@@ -189,7 +189,7 @@ export function buildPodzidi(city, h, m, fixed) {
 /** Quads that cut the ground open along the walls (their footprint), so no triangle bridges the step: [[x, z] x 4] counter-clockwise */
 export function slits(city, half = 0.16) {
   const out = []; for (const l of city.lines) if (l.type === 'podzid' && !l.h || l.step) for (let k = 1; k < l.pts.length; k++) {
-    const a = l.pts[k - 1], b = l.pts[k], L = Math.hypot(b[0] - a[0], b[2] - a[2]); if (L < 0.05) continue; const dx = (b[0] - a[0]) / L, dz = (b[2] - a[2]) / L, p = (q, s, d) => [q[0] + dx * s - dz * d, q[2] + dz * s + dx * d];
-    out.push([p(a, -0.02, -half), p(b, 0.02, -half), p(b, 0.02, half), p(a, -0.02, half)]);
+    const a = l.pts[k - 1], b = l.pts[k], L = Math.hypot(b[0] - a[0], b[2] - a[2]), on = l.join ?? 0.02; if (L < 0.05) continue; const dx = (b[0] - a[0]) / L, dz = (b[2] - a[2]) / L, p = (q, s, d) => [q[0] + dx * s - dz * d, q[2] + dz * s + dx * d];
+    out.push([p(a, -on, -half), p(b, on, -half), p(b, on, half), p(a, -on, half)]);
   } return out;
 }

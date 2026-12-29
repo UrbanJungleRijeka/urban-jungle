@@ -10,7 +10,7 @@ export const APPLE = /iPhone|iPad|iPod/.test(UA) || (/Macintosh/.test(UA) && tou
 /** phones and tablets. A touch screen alone does not make one (laptops have them): only when nothing finer than a finger is there and it is not a Windows PC */
 export const PHONE = APPLE || /Android/.test(UA) || (touch > 0 && !/Windows NT/.test(UA) && is('(hover: none) and (pointer: coarse)') && !is('(any-pointer: fine)'));
 /** name: the level. small: the smaller preset at 'low'. lite: load one thing after another and keep nothing twice. auto: nobody has chosen the level. card: name of the graphics card, only read when it was needed */
-export const RUN = { name: 'high', small: false, lite: PHONE, auto: false, card: '' };
+export const RUN = { name: 'high', small: false, /** phones and tablets: the finished picture (preset phoneFine) */ fine: false, lite: PHONE, auto: false, card: '' };
 
 const LEVELS = ['low', 'medium', 'high', 'ultra'], KEY = 'uj.guard', TRAIL = 'uj.trail', REL = import.meta.env?.VITE_RELEASE ?? '', CALM = 8;
 const read = k => { try { return JSON.parse(localStorage.getItem(k)) ?? {}; } catch { return {}; } }, write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage may be blocked: then there is no guard, the level of a phone is low all the same */ } };
@@ -32,18 +32,19 @@ export const guard = {
   /** decides the level. asked: ?q= of the address. stored: the player's settings; `quality` stands in them only when the player (or this guard) has chosen it. test: a test page, always high unless asked otherwise */
   choose(asked, stored, test) {
     const ok = q => (LEVELS.includes(q) ? q : null), g = test ? {} : read(KEY); let name = ok(asked) ?? ok(stored.quality), small = PHONE || !!g.small;
+    /* phones: the plain picture for whoever chose 'low', and after a start that died, until the next release */ this.fell = PHONE && !!g.plain && g.rel === REL && stored.quality !== 'phone' /* asked for again by hand */; let plain = asked === 'low' || stored.quality === 'low' || this.fell;
     if (g.on) { // the last start died with g.q
-      this.dead = (g.rel === REL ? g.dead | 0 : 0) + 1; /* dead starts of an older release do not count */ const i = Math.max(0, LEVELS.indexOf(g.q)), had = small; if (i === 0 || this.dead > 1) small = true; name = PHONE || this.dead > 1 ? 'low' : LEVELS[Math.max(0, i - 1)]; this.lowered = name !== g.q || small !== had;
-      if (name !== g.q) { stored.quality = name; write('uj3.settings', stored); } else RUN.auto = !ok(stored.quality);
+      this.dead = (g.rel === REL ? g.dead | 0 : 0) + 1; /* dead starts of an older release do not count */ const i = Math.max(0, LEVELS.indexOf(g.q)), had = small; if (i === 0 || this.dead > 1) small = true; name = PHONE || this.dead > 1 ? 'low' : LEVELS[Math.max(0, i - 1)]; if (PHONE && (g.q === 'low' || this.dead > 1)) { this.lowered = !plain; plain = this.fell = true; } this.lowered ||= name !== g.q || small !== had; /* a phone that died at 'medium' tries the finished picture first */
+      if (PHONE) { delete stored.quality; RUN.auto = true; write('uj3.settings', stored); } else if (name !== g.q) { stored.quality = name; write('uj3.settings', stored); } else RUN.auto = !ok(stored.quality);
     } else this.dead = g.rel === REL ? g.dead | 0 : 0;
     if (!name) { RUN.auto = true; name = PHONE ? 'low' : test ? 'high' : level(RUN.card = cardName(), N.deviceMemory); }
-    this.small = small; RUN.name = name; RUN.small = small && name === 'low'; RUN.lite = PHONE || RUN.small;
-    if (!test) { try { this.trail = JSON.parse(localStorage.getItem(TRAIL)) ?? []; } catch { this.trail = []; } if (!Array.isArray(this.trail)) this.trail = []; this.trail = this.trail.slice(-3); this.trail.push(this.now = { r: REL, q: RUN.name + (RUN.small ? ' small' : ''), s: 'start', t: 0 }); this.off = false; this.on = true; this._mark(false); addEventListener('pagehide', () => this._mark(false)); document.addEventListener('visibilitychange', () => this._mark(!document.hidden && this.busy)); addEventListener('pageshow', e => { if (e.persisted) this._mark(this.busy); }); } // whoever leaves during the loading has not met a fault
+    this.small = small; RUN.name = name; RUN.small = small && name === 'low'; RUN.fine = PHONE && RUN.small && !plain; RUN.lite = PHONE || RUN.small;
+    if (!test) { try { this.trail = JSON.parse(localStorage.getItem(TRAIL)) ?? []; } catch { this.trail = []; } if (!Array.isArray(this.trail)) this.trail = []; this.trail = this.trail.slice(-3); this.trail.push(this.now = { r: REL, q: RUN.name + (RUN.fine ? ' fine' : RUN.small ? ' small' : ''), s: 'start', t: 0 }); this.off = false; this.on = true; this._mark(false); addEventListener('pagehide', () => this._mark(false)); document.addEventListener('visibilitychange', () => this._mark(!document.hidden && this.busy)); addEventListener('pageshow', e => { if (e.persisted) this._mark(this.busy); }); } // whoever leaves during the loading has not met a fault
     return RUN;
   },
   /** the game says itself what is wrong: no dead start */
   leave() { this._mark(false); this.off = true; },
-  _mark(on) { if (this.off || on === this.on) return; this.on = on; write(KEY, { on, dead: this.dead, rel: REL, small: this.small && !PHONE, q: RUN.name }); },
+  _mark(on) { if (this.off || on === this.on) return; this.on = on; write(KEY, { on, dead: this.dead, rel: REL, plain: this.fell || undefined, small: this.small && !PHONE, q: RUN.name }); },
   /** which step the start has reached, written down before the step begins: after a dead start it says where that was. Stays on the device; main.js shows it after two dead starts */
   trail: [], now: null,
   step(s, extra) { const n = this.now; if (!n || (n.s === s && !extra)) return; n.s = s; n.t = Math.round(performance.now() / 100) / 10; if (extra) n.x = String(extra).slice(0, 90); write(TRAIL, this.trail); },

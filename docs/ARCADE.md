@@ -63,7 +63,7 @@ Measured on 24 December on the world of version 32 with the sports car (`real4`)
 | r10 | 2:05.1 | 2:15.0 | 2:18.8 | 2:57.1 |
 
 ## 0b. Drift since the drift release: ten new courses, the realistic car
-**These rules win over everything below that says otherwise about drift.** Live since 24 December 2026 (20261224-073938); the table is in `src/game/circuits_data.js`, never here.
+**These rules win over everything below that says otherwise about drift.** Live since 24 December 2026; the table is in `src/game/circuits_data.js`, never here.
 
 - **Car.** Drift help blends in at 10–19° of sideslip. At full help, steering can reach 2.55 rad/s and a powered slide settles near 30° at 70 km/h. The emergency brake and power cut ramp up at 40–55° of predicted rear slip. The automatic holds second in a powered slide above 48 km/h. Off leaves slide control to the driver.
 - **Starts.** Drift loops aim down the lane 23 m from the grid. Launch traction control fades between 11 and 16 m/s and releases on a sharp turn or handbrake input.
@@ -261,7 +261,7 @@ The fourth medal is the city's own figure (drawing exists: `morcic()` in `game/l
 
 **Tiers** open with points: 0, 2, 4, 6, 8 (of 100). Bronze on the two races (or the two drift runs) of a tier opens the next one, so somebody who only races or only drifts always has a next circuit (unit check 20); gold is never needed. Setting "Otključaj sve staze" for people who only want to drive.
 
-**Rewards (looks only, and only those that exist):** 20: roof sign "MORČIĆ" during a session. Coloured tyre smoke and flames are out since 24 December 2026: the client saw the ochre smoke and called it awful. Effects keep their natural colours. The gates: no smoke at the start, white-grey smoke at the finish, no coloured sparks or beams, no flames on ghosts.
+**Rewards (looks only, and only those that exist):** 20: roof sign "MORČIĆ" during a session. There is no coloured tyre smoke and there are no flames. Effects keep their natural colours. The gates: no smoke at the start, white-grey smoke at the finish, no coloured sparks or beams, no flames on ghosts.
 
 **Save**: own key `uj3.arcade`; `uj3.profile` is not touched, so old careers survive.
 ```js
@@ -451,6 +451,6 @@ Three families, always with `phase`. Classic events (`mission`, `split`, `style`
 
 ## 16. Order of work
 1. A: session with gates, clock, restart, save, on `r01` and `d01`, with a plain HUD (B in parallel against the `hud` object with fake data; C against `buildCircuit`).
-2. Boost and slides once the new handling lands. 3. Ghosts, list, result. 4. First 60 seconds. 5. All 20 circuits, then the lead measures the targets and records Nevia. 6. Rewards, audio layers, polish.
+2. Boost and slides once the new handling lands. 3. Ghosts, list, result. 4. First 60 seconds. 5. All 20 circuits, then measure the targets and records Nevia. 6. Rewards, audio layers, polish.
 
 **Cut first if time is short:** grid camera sweep, rewards after 28 points, wall ride, ghost dots on the progress bar. **Never cut:** restart time, split differences, boost, coach lines.

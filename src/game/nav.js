@@ -9,7 +9,8 @@ export class Nav {
   constructor(city, roads) {
     this.city = city; this.roads = roads; this.edges = city.edges; this.colliders = null; // set once every module has added its walls
     const E = this.edges, N = city.nodes.length, M = city.meta, WALL = 8 + 5;                    // the car is stopped 8 m inside the rim (vehicle/phys/body.js); roads must stay 5 m clear of that
-    const inside = p => p[0] > M.x0 + WALL && p[0] < M.x1 - WALL && p[2] > M.z0 + WALL && p[2] < M.z1 - WALL;
+    const inside = city.region ? p => city.region.distance(p[0], p[2]) > WALL :
+      p => p[0] > M.x0 + WALL && p[0] < M.x1 - WALL && p[2] > M.z0 + WALL && p[2] < M.z1 - WALL;
     this.public = e => e.access !== 'no' && e.access !== 'private'; const ok = new Set(E.filter(e => this.public(e) && e.pts.every(inside))); this.usable = e => ok.has(e); // a road that touches the rim is not part of the network at all
     this.at_ = Array.from({ length: N }, () => []);           // node -> [{id,fwd}] every usable arm
     E.forEach((e, id) => { if (!this.usable(e)) return; this.at_[e.a].push({ id, fwd: true }); this.at_[e.b].push({ id, fwd: false }); });
@@ -23,6 +24,9 @@ export class Nav {
     const E = this.edges, weak = new Int32Array(N).fill(-1); let best = -1, bn = 0;
     for (let s = 0; s < N; s++) { if (weak[s] >= 0 || !this.at_[s].length) continue; const q = [s]; weak[s] = s; let n = 0; while (q.length) { const u = q.pop(); n++; for (const a of this.at_[u]) { const v = a.fwd ? E[a.id].b : E[a.id].a; if (weak[v] < 0) { weak[v] = s; q.push(v); } } } if (n > bn) { bn = n; best = s; } }
     this.main = new Uint8Array(N); for (let i = 0; i < N; i++) this.main[i] = weak[i] === best ? 1 : 0;
+    // Keep the original exceptions in the centre. Do not solve an exponential
+    // set of extra reversals or allow wrong-way driving on regional motorways.
+    if (this.city.region) { this.opened = new Set(this.city.opened); return; }
     const scc = (n, arcs) => { // Kosaraju, iterative. arcs = [from, to]
       const out = Array.from({ length: n }, () => []), inn = Array.from({ length: n }, () => []), id = new Int32Array(n).fill(-1), seen = new Uint8Array(n), ord = []; for (const [a, b] of arcs) { out[a].push(b); inn[b].push(a); }
       for (let s = 0; s < n; s++) { if (seen[s]) continue; const st = [s], at = [0]; seen[s] = 1; while (st.length) { const u = st[st.length - 1], k = at[at.length - 1]++; if (k < out[u].length) { const v = out[u][k]; if (!seen[v]) { seen[v] = 1; st.push(v); at.push(0); } } else { ord.push(u); st.pop(); at.pop(); } } }

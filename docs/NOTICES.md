@@ -4,7 +4,9 @@
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The source extract in `tools/source/osm.json` contains a subset of the original tags. The game derives road geometry, buildings and points of interest from it. Retain the on-screen attribution.
 
-The terrain uses [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), with additional adjustments to street levels. Consult the data providers for their attribution terms.
+Houses missing from OpenStreetMap in the region around the centre come from [Microsoft Global ML Building Footprints](https://github.com/microsoft/globalmlbuildingfootprints), also under the Open Database License.
+
+The terrain of the centre uses [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), with additional adjustments to street levels. Heights in the region are samples from the models of the Croatian State Geodetic Administration, [Državna geodetska uprava](https://geoportal.dgu.hr/). Roof and ground colours there were classified from satellite imagery, and `tools/expansion/observations.json` holds written notes made while looking at street-level photographs. No imagery is included. The redistribution rights for these heights, classes and notes are unverified. Consult the data providers for their terms.
 
 ## Art and sound
 

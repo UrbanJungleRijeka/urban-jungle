@@ -100,7 +100,7 @@ export class CarBody {
     let own = 1, sumF = 0, sumMu = 0; if (A) { A.plan(dt, inp, ped, speed, lat, v[0] * ux + v[1] * uy + v[2] * uz, this.grounded ?? 4, N); own = 1 - A.k; }          // own = share of the tyre forces that reaches the body
 
     // --- wheels: ground, tyre deflection, slip
-    let grounded = 0, wetWheels = 0, topG = -1e9, sunk = 0;
+    let grounded = 0, wetWheels = 0, topG = -1e9, sunk = 0; const soft = !!ground.region?.outside(this.o[0], this.o[2]);      // outside the centre slow tyres dig into soft ground and hold better, enough to climb back to the road
     for (let i = 0; i < 4; i++) {
       const w = W[i], z = w.z, cx = this.o[0] + m[0] * w.x + ux * w.q + m[6] * z, cy = this.o[1] + m[1] * w.x + uy * w.q + m[7] * z, cz = this.o[2] + m[2] * w.x + uz * w.q + m[8] * z;
       const cs = Math.cos(w.steer), sn = Math.sin(w.steer); let ax = fx * cs + rxw * sn, ay = fy * cs + ryw * sn, az = fz * cs + rzw * sn;      // rolling direction
@@ -149,7 +149,7 @@ export class CarBody {
       const kp = N.kPeak, ap = N.aPeak[w.front ? 0 : 1], roMax = 1 + 7 * clamp((Math.hypot(vl, vs) - 0.4) / 3, 0, 1); let ex = w.sx / kp, ey = w.sy / ap, ro = Math.hypot(ex, ey);
       if (ro > roMax) { const s = roMax / ro; w.sx *= s; w.sy *= s; ex *= s; ey *= s; ro = roMax; }
       const slow = clamp(1.5 - Math.abs(vl) / 3, 0, 1); ey -= slow * 0.07 * vs / ap; ex += slow * (w.w === 0 ? 0.05 : 0.012) * (wr - vl) / kp; ro = Math.hypot(ex, ey);
-      const top = w.gripMul * wet * (1 - (SLICK[w.surface] ?? 0) * rainy), mu = top * (N.axle ? N.axle[w.front ? 0 : 1] : 1) * clamp(1 - N.loadSens * (Fz / N.load0 - 1), 0.6, 1.08), sat = clamp((ro - 1) / 3, 0, 1) * (1 - slow);
+      const top = w.gripMul * wet * (1 - (SLICK[w.surface] ?? 0) * rainy) * (soft && (w.surface === 'wild' || w.surface === 'grass') ? 1 + 0.3 * (1 - smooth(5, 14, aspd)) : 1), mu = top * (N.axle ? N.axle[w.front ? 0 : 1] : 1) * clamp(1 - N.loadSens * (Fz / N.load0 - 1), 0.6, 1.08), sat = clamp((ro - 1) / 3, 0, 1) * (1 - slow);
       let dxn = 0, dyn = 0; if (ro > 1e-6) { dxn = ex / ro; dyn = ey / ro; if (sat > 0) { const l = Math.hypot(w.sx, w.sy) || 1; dxn += (w.sx / l - dxn) * sat; dyn += (w.sy / l - dyn) * sat; const k = Math.hypot(dxn, dyn) || 1; dxn /= k; dyn /= k; } }
       w.ro = ro; w.top = top;
       const f = (N.curve ? Math.sin(N.curve[0] * Math.atan(N.curve[1] * ro)) : Math.sin(1.4 * Math.atan(2.08 * ro))) * Fz * mu, Fx = f * dxn * N.mux, Fy = f * dyn * N.muy; w.fx = Fx; w.load = Fz;
@@ -295,6 +295,10 @@ export class CarBody {
     const v = this.v, om = this.w, g = this.ctx.ground;
     for (const w of this.wheels) if (w.wall && wallNormal(g, w.lx + (this.p[0] + w.px - w.lx) * 0.5, w.lz + (this.p[2] + w.pz - w.lz) * 0.5, w.ly, this.wn, w.deck ? w.edge : -1)) this.push(this.wn.x, this.wn.z, w.px, w.pz, 0.02, 'wall');
     const M = g.meta; if (!M) return; const x = this.p[0], z = this.p[2], pad = 8;
+    if (g.region) {
+      if (g.region.distance(x, z, this.wn) < pad) this.push(this.wn.x, this.wn.z, 0, 0, 0.01, 'edge');
+      return;
+    }
     if (x < M.x0 + pad) this.push(1, 0, 0, 0, 0.01, 'edge'); else if (x > M.x1 - pad) this.push(-1, 0, 0, 0, 0.01, 'edge'); if (z < M.z0 + pad) this.push(0, 1, 0, 0, 0.01, 'edge'); else if (z > M.z1 - pad) this.push(0, -1, 0, 0, 0.01, 'edge'); void v; void om; void dt;
   }
   /** Racing car: a brush costs the friction of the contact and nothing more. Whoever leans on a wall scrapes with the whole flank, wing and wheel against it: the more sideways speed the walls took lately (press, m/s), the more speed every further push costs. dv = m/s this push took across the wall */
@@ -311,6 +315,7 @@ export class CarBody {
     const v = this.v, om = this.w, vn = (v[0] + om[1] * rz) * nx + (v[2] - om[1] * rx) * nz; this.p[0] += nx * corr; this.p[2] += nz * corr; if (vn >= 0) return;
     const j = -vn * 1.05 / this.invMass(rx, 0, rz, nx, 0, nz); this.impulse(nx * j, 0, nz * j, rx, 0, rz); if (this.Q && kind === 'wall') this.rub(nx, nz, j / this.M, 1, this.tn.wall.rub); const h = this.hit; if (-vn > h.speed) { h.speed = -vn; h.x = this.p[0] + rx; h.y = this.o[1] + 0.4; h.z = this.p[2] + rz; h.nx = nx; h.nz = nz; h.obj = null; h.kind = kind; }
   }
+  /** Bumpers and sills glide over a kerb (tune.scrape). A car on its side or roof digs in with pillars and mirrors and stops. */
   scrapeGround(topG, wet, all) {
     const m = this.m, o = this.o, v = this.v, om = this.w, g = this.g;
     for (let i = 0, n = all ? POINTS.length : 6; i < n; i++) {
@@ -321,7 +326,7 @@ export class CarBody {
       const s = Math.min(0.012, pen * 0.15); this.p[0] += nx * s; this.p[1] += ny * s; this.p[2] += nz * s; if (vn >= 0) continue;
       const j = -vn * (vn < -2 ? 1.1 : 1) / this.invMass(rx, ry, rz, nx, ny, nz); this.impulse(nx * j, ny * j, nz * j, rx, ry, rz);
       let tx = vx - nx * vn, ty = vy - ny * vn, tz = vz - nz * vn; const tl = Math.hypot(tx, ty, tz);
-      if (tl > 1e-3) { tx /= tl; ty /= tl; tz /= tl; const k = Math.min((this.tn.scrape ?? 0.42) * wet * j, tl / this.invMass(rx, ry, rz, tx, ty, tz)); this.impulse(-tx * k, -ty * k, -tz * k, rx, ry, rz); if (tl > 1) this.scrape = Math.min(1, Math.max(this.scrape, tl / 14)); }
+      if (tl > 1e-3) { tx /= tl; ty /= tl; tz /= tl; const mu = this.tn.scrape ?? 0.42, k = Math.min((mu + (Math.max(mu, 0.85) - mu) * (1 - smooth(0.3, 0.6, m[4]))) * wet * j, tl / this.invMass(rx, ry, rz, tx, ty, tz)); this.impulse(-tx * k, -ty * k, -tz * k, rx, ry, rz); if (tl > 1) this.scrape = Math.min(1, Math.max(this.scrape, tl / 14)); }
       if (-vn > 2 && -vn > this.hit.speed) { const h = this.hit; h.speed = -vn; h.x = x; h.y = y; h.z = z; h.nx = nx; h.nz = nz; h.obj = null; h.kind = 'ground'; }
     }
   }

@@ -21,6 +21,16 @@ Needs a browser with WebGL2 and a real graphics card. Start with the high preset
 
 For a quick drive on the waterfront, start the dev server and open [dry daylight](http://localhost:5173/?showcase=day&q=ultra), [sunset after rain](http://localhost:5173/?showcase=sunset&q=ultra) or [night](http://localhost:5173/?showcase=night&q=ultra). Press W or ↑ to leave the opening shot and reveal the driving HUD. Use `q=high` for lighter GPU load. These links work on the dev server only, not in the public game.
 
+### Greater Rijeka
+
+The game includes a generated region around the handcrafted city. Drive out of the centre or zoom out on the map to set a destination. Try [Istarska ulica](http://localhost:5173/?showcase=day&x=-5008.11&z=-1398.86&h=271&time=14.9&q=high) or [Grohovski put](http://localhost:5173/?showcase=day&x=-6.71&z=-3995.78&h=308&time=14.9&q=high) on the development server. Add `?region=0` to load only the old district. The original race and drift courses are in the centre.
+
+During free driving press **M**, select **Move car**, choose a road and confirm **Drive here**. **Whole map** fits the region, and **Turn around** previews the opposite direction where available. Normal map clicks still set the GPS destination.
+
+Phones and tablets load the region in squares ahead of the car, together with compressed pictures. After a start that died they keep the handcrafted centre only. `?region=0` leaves the region out.
+
+See the [regional bake and checks](tools/expansion/README.md) for data sources, limitations, the satellite review queue and the local processing steps.
+
 ## Controls
 W A S D or arrows drive · Space handbrake · C camera · B look back · Q / E indicators · X hazards · L lights · T wipers · H horn · N radio · F interact · M map (click sets GPS) · V opens this spot in Google Street View · G Google 3D view (needs a key) · P report a mistake · O photo · R reset · Esc pause. Manual gearbox: `.` up, `,` down. Gamepads work with the standard layout.
 
@@ -48,6 +58,9 @@ Thanks also to the **OpenStreetMap contributors** who mapped Rijeka, **Mapzen** 
 |---|---|---|
 | Streets, buildings, signals, trees, shop names | OpenStreetMap | ODbL, "© OpenStreetMap contributors" must stay visible |
 | Terrain heights | Terrain Tiles (Mapzen / AWS open data), corrected by hand-set street levels in the centre | see their attribution page |
+| Regional terrain, road grades and roof samples | [Državna geodetska uprava](https://geoportal.dgu.hr/), Croatia | Redistribution rights unverified |
+| Houses missing from OpenStreetMap in the region | [Microsoft Global ML Building Footprints](https://github.com/microsoft/globalmlbuildingfootprints) | ODbL |
+| Roof and ground classifications | Aleph capture, satellite imagery © Google and its providers, OpenStreetMap land use | The game stores classification data without the source imagery. Redistribution rights unverified |
 | Surface textures and scans (asphalt, plaster, stone, bark, wood, tiles) | Poly Haven; ambientCG (`Asphalt031`, `Granite001A`). The texture names are in `tools/fetch_textures.mjs` and `tools/fetch_facades.mjs`, among them `white_stucco_02`, `plaster_stone_wall_02`, `brick_wall_09`, `marble_01`, `grey_plaster_02` | CC0 |
 | Rooms and goods behind shop windows, leaf and bark sheets of the trees, soil, some posters and notices | generated for this project with GPT Image 2.5 through OpenRouter (`tools/gen_image.mjs`, prompts in `tools/facades/rooms_jobs.mjs`) | made for this project |
 | Main menu and loading screen (`public/menu`) | street and kerb generated for this project with GPT Image 2.5 through OpenRouter (`tools/gen_image.mjs`); car and mirrored city are pictures from our own game; puddle, washing and ripples drawn by code | made for this project |
@@ -56,7 +69,7 @@ Thanks also to the **OpenStreetMap contributors** who mapped Rijeka, **Mapzen** 
 | Libraries | three.js, postprocessing, N8AO, three-mesh-bvh, 3d-tiles-renderer | [Third-party notices](docs/NOTICES.md) |
 
 ### Google Maps and Street View
-Google's terms do not allow storing its imagery, or tracing or extracting models from it, so nothing in this repository is derived from it. Two live links exist instead:
+Google's terms do not allow storing its imagery, or tracing or extracting models from it, so the handcrafted centre is not derived from it. **The generated region is an exception:** its ground and roof colours were classified from a satellite capture, and `tools/expansion/observations.json` holds written notes (storeys, colours, walls, plants, positions) made while looking at Street View. No pictures are stored. The rights to those notes and classes are not settled. Two live links exist:
 - **V** opens the official Google Street View page for your exact position and heading, to compare the game with reality.
 - **G** streams Google's Photorealistic 3D Tiles over the same roads. Copy `.env.example` to `.env.local`, add your own Map Tiles API key (it is billed to you), restart. Accounts with a billing address in the EEA may not be offered 3D Tiles. This path has not been tested with a real key.
 

@@ -4,6 +4,14 @@ import * as THREE from 'three';
 import { whole } from './pieces.js';
 export const LAYER = 9;
 export const createMirrorSet = (ctx, shoreDist) => whole(mirrorSteps(ctx, shoreDist));
+/** The region around the centre has no stand-ins: its own houses are light enough to be seen directly. The meshes of its tiles near a place are put on a layer, and taken off again when they are far. */
+export function lend(ctx, layer, match, reach) {
+  const on = new Set(), bit = 1 << layer, c = new THREE.Vector3(); return p => {
+    const X = ctx.mods.expansion, R = ctx.ground.region; for (const o of on) if (!o.parent) on.delete(o); // tiles come and go
+    if (!X?.group || !R || (!R.outside(p.x, p.z) && !(R.outside(p.x - reach, p.z) || R.outside(p.x + reach, p.z) || R.outside(p.x, p.z - reach) || R.outside(p.x, p.z + reach)))) { for (const o of on) o.layers.mask &= ~bit; on.clear(); return; }
+    const see = o => { if (o.isMesh && match.test(o.name)) { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); c.copy(g.boundingSphere.center).applyMatrix4(o.matrixWorld); const near = Math.hypot(c.x - p.x, c.z - p.z) - g.boundingSphere.radius < reach; if (near !== on.has(o)) { if (near) { on.add(o); o.layers.mask |= bit; } else { on.delete(o); o.layers.mask &= ~bit; } } } for (const k of o.children) see(k); };
+    see(X.group); };
+}
 /** the same as a generator that yields between its pieces */
 export function* mirrorSteps(ctx, shoreDist) {
   const { city, ground } = ctx, m = city.meta, group = new THREE.Group(), V = [], N = [], C = [], A = [], O = [], H = [], K = [], I = []; group.name = 'zrcalni grad';

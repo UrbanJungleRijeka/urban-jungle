@@ -1,4 +1,4 @@
-// The show at the gates (docs/ARCADE.md, "Dressing rules"): white smoke (never coloured: the client found it awful), sparks, streamers and, in the dark, moving beams at the flag, graded by the result; small bursts for every beat
+// The show at the gates (docs/ARCADE.md, "Dressing rules"): white smoke (never coloured), sparks, streamers and, in the dark, moving beams at the flag, graded by the result; small bursts for every beat
 // of the count, for a stretch faster than the reference and for a clean drift zone. One draw call; everything flies by a formula in the vertex shader, so the processor only writes the
 // births. Nothing is solid and nothing touches the clock of a run. It also says what the camera may do, for vehicle/cameras.js:
 //   ctx.arcade.shot = { t, T, side } while the car is shown from the front after the flag, else null       ctx.arcade.push = -1..1, how far the camera leans in
@@ -43,7 +43,7 @@ void main() {
   float f = vI.x, k = vI.y, s = vI.z, r = length( vQ );
   if ( k < 0.5 ) { if ( r > 1.0 ) discard; vec2 q = vQ + vec2( 0.0, -0.7 * f ); float w = cloud( q, s ), tear = mix( 0.22, 0.74, f ), a = smoothstep( tear, tear + 0.42, w * 0.95 + 0.42 * ( 1.0 - r * r ) ) * smoothstep( 1.0, 0.45, r ) * smoothstep( 0.0, 0.04, f ) * pow( 1.0 - f, 1.35 ) * vC.w; if ( a < 0.004 ) discard;
     float z = sqrt( max( 1.0 - r * r, 0.0 ) ), l = 0.5 + 0.5 * ( dot( vQ, vL.xy ) + z * vL.z ), shade = clamp( 1.0 + ( w - cloud( q + 0.20 * normalize( vL.xy + 1e-4 ), s ) ) * 2.4, 0.45, 1.5 );
-    vec3 c = mix( vC.rgb, vec3( dot( vC.rgb, vec3( 0.3, 0.55, 0.15 ) ) * 0.5 + 0.38 ), 0.12 + 0.38 * f ); // smoke is never coloured (the client's wish): it takes the brightness of sun, sky and lamps, not their colour, and nothing from the sparks. uAir = a trace of the cool evening air
+    vec3 c = mix( vC.rgb, vec3( dot( vC.rgb, vec3( 0.3, 0.55, 0.15 ) ) * 0.5 + 0.38 ), 0.12 + 0.38 * f ); // smoke is never coloured (on purpose): it takes the brightness of sun, sky and lamps, not their colour, and nothing from the sparks. uAir = a trace of the cool evening air
     gl_FragColor = thing( c * uAir * dot( uLit * ( 0.75 + 0.5 * w ) + uSunC * ( 0.25 + 0.9 * l * l ) * shade + uDark * 0.10 * ( 0.6 + 0.8 * w ), vec3( 0.30, 0.59, 0.11 ) ), a ); }
   else if ( k < 1.5 ) { float a = ( 1.0 - vQ.y * vQ.y ) * smoothstep( -1.0, 0.9, vQ.x ) * ( 1.0 - f * f ) * ( 0.6 + 0.4 * sin( f * 60.0 + s * 40.0 ) ); gl_FragColor = light( mix( vC.rgb, vC.rgb * vec3( 1.0, 0.45, 0.25 ), f ) * a * vC.w ); }
   else if ( k < 2.5 ) { float y = vQ.y / vH, e = max( exp( -4.5 * y * y ) - 0.0111, 0.0 ), v = 1.0 - vQ.x, a = 0.5 * e * v * v / ( 0.35 + 3.0 * vQ.x ) * smoothstep( 0.0, 0.08, f ) * smoothstep( 1.0, 0.72, f ); gl_FragColor = light( vC.rgb * a * vC.w * uDark ); }

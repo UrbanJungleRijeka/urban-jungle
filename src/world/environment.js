@@ -6,12 +6,14 @@ import { createSky } from './env/sky.js';
 import { terrainSteps } from './env/terrain.js';
 import { waterSteps } from './env/water.js';
 import { createRain } from './env/rain.js';
+import { createDrift } from './env/drift.js';
 import { createCascades } from './env/csm.js';
 import { createAmbient } from './env/ambient.js';
 import { installTone, TOE } from './env/tone.js';
 import { createLocal } from './env/local.js';
 import { edgeBlur } from './env/speed.js';
 import { lampTint } from './env/lightmap.js';
+import { createLamps } from './env/lamps.js';
 import { createPuddles } from './env/puddles.js';
 import { WEATHER, FIELDS, weatherName } from './env/weather.js';
 import { steps, rest } from './env/pieces.js';
@@ -29,7 +31,7 @@ function takeLamps(ctx) {
       if (v.includes('void main(){') && f.includes('vec4(c *')) {
         m.vertexShader = v.replace('void main(){', 'attribute vec3 aCol; varying vec3 vCol; void main(){ vCol = aCol; ');
         m.fragmentShader = f.replace('void main(){', 'varying vec3 vCol; void main(){').replace('vec4(c *', 'vec4(vCol *');
-        if (ctx.quality.post) {
+        if (ctx.quality.post || ctx.quality.finish) {
           // Wider halo in the damp sea air. Keep the lamp colours and depth
           // of the point sprites so the glow disappears behind buildings.
           m.uniforms.uWet = ctx.shared.uWet;
@@ -68,7 +70,7 @@ export async function create(ctx) {
   // the menu is open while this is built: programs first, so that they compile while the hills and the sea are computed; the pictures that need them come last
   await rest(ctx); await sky.ask(); scene.fog = new THREE.Fog(0xb8c8d8, 0, 60000); scene.add(sun, sun.target, hemi); if (ctx.slice?.on && sky.mirror) { scene.environment = sky.mirror; ctx.events.emit('lights'); } /* everything that decides about programs is there; the long ones start now (main.js) */ await amb.ask(); await steps(ctx, sky.fill()); const land = await steps(ctx, terrainSteps(ctx, sky)), water = await steps(ctx, waterSteps(ctx, sky)); await rest(ctx); const rain = createRain(ctx); await rest(ctx);
   const root = new THREE.Group(); root.name = 'environment'; root.add(sky.group, land.group, water.group, rain.group, rain.spray); scene.add(root);
-  const rush = ctx.quality.post ? null : edgeBlur(ctx), puddles = createPuddles(ctx); await rest(ctx);
+  const rush = ctx.quality.post ? null : edgeBlur(ctx), puddles = createPuddles(ctx), drift = createDrift(ctx, sun, csm, rain.u.uLight); if (drift) root.add(drift.mesh); const lamps = quality.phone ? null : createLamps(ctx, amb); /* the region, and lit air */ await rest(ctx);
 
   const w = Float64Array.from(WEATHER.vedro), from = Float64Array.from(w); let to = WEATHER.vedro, blend = 1;
   const sunD = V(), moonD = V(), lightD = V(), wantD = V(), sunC = C(), tmpC = C(), tmpB = C(), hor = C(), hot = C(), zen = C(), grey = C(), lutD = V(), nightC = C(), nightA = C(), horA = C(), zenA = C(), NIGHTSKY = 0.34; // how much of the night sky the eye sees; what it gives to the street stays whole (nightA, horA, zenA)
@@ -126,8 +128,8 @@ export async function create(ctx) {
   /** the first refresh, in pieces */
   const first = async () => { atm.turb = w[I.turb]; atm.clear = 1 - w[I.over]; atm.begin(sunD); while (!atm.step(4)) await rest(ctx); lutD.copy(sunD); lighting(); wetSky(); await sky.first(scene); };
 
-  const api = {
-    noon: NOON, time: 17, weather: 'vedro', sun, exposure: 1, wind: { x: 0, z: 0 }, group: root, csm, ambient: amb, local, /** height of the slope that is drawn outside the map; null inside it and where there is none */ slopeAt: (x, z) => land.group.userData.heightAt?.(x, z) ?? null, /** main.js, once: after the last module, before the first picture */ prepare: async () => { for (const g of [water.prepare(), local.prepare(), amb.crowns(), amb.light.gather(), csm.sort()]) await steps(ctx, g); }, get streetEnv() { return local.strength; }, get night() { return night; },
+  const api = { rush,
+    noon: NOON, time: 17, weather: 'vedro', sun, exposure: 1, wind: { x: 0, z: 0 }, group: root, csm, ambient: amb, local, drift, lamps, /** height of the slope that is drawn outside the map; null inside it and where there is none */ slopeAt: (x, z) => land.group.userData.heightAt?.(x, z) ?? null, /** main.js, once: after the last module, before the first picture */ prepare: async () => { for (const g of [water.prepare(), local.prepare(), amb.crowns(), amb.light.gather(), ...(lamps ? [lamps.prepare()] : []), csm.sort()]) await steps(ctx, g); }, get streetEnv() { return local.strength; }, get night() { return night; },
     /** the strike that glows right now: direction of its heart (w = how tightly the light keeps to it), k = brightness, 0 = none */ bolt: { dir: sky.u.uBolt.value, get k() { return sky.u.uFlash.value; } },
     /** hour 0..24 */
     setTime(h) { api.time = ((+h % 24) + 24) % 24; celestial(); dirty = true; },
@@ -162,7 +164,7 @@ export async function create(ctx) {
       if (aim > 0) { flashT = -1e-4; if (--aim < 8 && !csm.stale) aim = 0; } else flashT += dt; /* the bolt waits a few frames until the shadow boxes look its way */ const near = clamp(1.5 - dist / 4500, 0.35, 1.3); let fk = 0; if (flashT < flashEnd) { if (calm()) { flashT = 9; aim = 0; } else { for (const [t, a] of strokes) if (flashT >= t) fk = Math.max(fk, a * (Math.exp(-(flashT - t) * 22) + 0.16 * Math.exp(-(flashT - t) * 5))); fk *= 1 - smoothstep(flashT, flashEnd - 0.25, flashEnd); } }
       sky.u.uFlash.value = fk > 0.002 ? near / Math.max(0.8, api.exposure) * fk * 1.5 : 0; sky.bolt.visible = fk > 0.02; sky.bolt.material.uniforms.uA.value = Math.min(1, fk * 1.3); sky.bolt.material.uniforms.uTwig.value = Math.exp(-flashT * 9);
       // under a roof of rock? (tunnels): less sky light, no rain
-      if (probe-- <= 0) { probe = 7; { const g = amb.gallery?.find(camera.position.x, camera.position.z); api._gallery = !!g && camera.position.y < g.y + 5; } ctx.ground.sample(camera.position.x, camera.position.z, camera.position.y - 0.4, smp); api._tunnel = !!(smp.deck && ctx.city.edges[smp.edge]?.tunnel && camera.position.y < ctx.ground.heightAt(camera.position.x, camera.position.z) + 0.5); }
+      if (probe-- <= 0) { probe = 7; { const g = amb.gallery?.find(camera.position.x, camera.position.z); api._gallery = !!g && camera.position.y < g.y + 5; } ctx.ground.sample(camera.position.x, camera.position.z, camera.position.y - 0.4, smp); api._tunnel = !!(smp.deck && ctx.city.edges[smp.edge]?.tunnel && camera.position.y < ctx.ground.heightAt(camera.position.x, camera.position.z) + 0.5); { const R = ctx.ground.region, p = camera.position, b = R?.outside(p.x, p.z) ? R.road.bore?.(p.x, p.z, 0.6) : null; if (b && p.y > b.y - 1 && p.y < b.y + b.ceil && R.base(p.x, p.z) > b.y + 4) api._tunnel = true; } }
       { const o = amb.openAt(camera.position.x, camera.position.z), g = camera.position.y - ctx.ground.heightAt(camera.position.x, camera.position.z), t = api._gallery ? 0.36 : eyeWant(o, g); { eyeOpen += (t - eyeOpen) * (dirtyEye ? 1 : Math.min(1, dt * 0.6)); eyeCap += (lerp(lerp(2.5, 1.9, smoothstep(o, 0.56, 0.62)), 1.75, api._gallery ? 0 : lateSun()) - eyeCap) * (dirtyEye ? 1 : Math.min(1, dt * 0.4)); /* a wide street shows its sunlit walls: the eye opens less than in a lane */ { const f = camera.getWorldDirection(axisF), l = Math.hypot(lightD.x, lightD.z) || 1, h = Math.hypot(f.x, f.z) || 1; /* from above, towards a low sun: the eye closes a little */ api.above = smoothstep(g, 12, 40); eyeSun += (smoothstep((f.x * lightD.x + f.z * lightD.z) / (l * h), 0.3, 0.95) * api.above - eyeSun) * (dirtyEye ? 1 : Math.min(1, dt * 0.6)); } } dirtyEye = false; } // eyes open up in narrow streets
       cover += ((api._gallery ? 0.6 : api._tunnel ? 1 : 0) - cover) * Math.min(1, dt * 3);
       celestial(); if (atm.row >= 40 && lutD.dot(sunD) < 0.999997) { lutD.copy(sunD); atm.turb = w[I.turb]; atm.clear = 1 - w[I.over]; atm.begin(sunD); } atm.step(3); lighting();
@@ -172,8 +174,8 @@ export async function create(ctx) {
       fwd.set(-e[8], 0, -e[10]); const fl = Math.hypot(fwd.x, fwd.z), down = clamp(-e[9] / Math.max(fl, 0.05), -0.2, 6); if (fl > 0.001) fwd.divideScalar(fl);
       { const n = renderer.info.render.frame; water.mirror(camera.position.y < 40 && camera.position.y > 0.3 && !api._tunnel && w[I.vis] > 1000, aim > 0 || flashT < 0.3); ctx.heavy ??= { frame: 0, mirror: -1 }; ctx.heavy.frame++; if (renderer.info.render.frame !== n) ctx.heavy.mirror = ctx.heavy.frame; } // big extra passes take turns: water mirror or far shadow box, never both
       if (csm.ready) local.update(camera.position, hi, cover, force || !local.strength);
-      csm.update(camera.position, fwd, hi, gy, down, force || turned || eyeWas.distanceToSquared(camera.position) > 900, ctx.heavy.mirror === ctx.heavy.frame); eyeWas.copy(camera.position); turned = false; amb.update(skyD, force); if (amb.light.ready && ctx.mods.props && !lampsTaken) { takeLamps(ctx); lampsTaken = true; }
-      sky.su.uPx.value = renderer.getPixelRatio() * clamp(renderer.domElement.height / 900, 0.8, 1.6); water.far.visible = w[I.vis] > quality.far * 0.4; rain.update(dt, api.wind, cover > 0.5);
+      csm.update(camera.position, fwd, hi, gy, down, force || turned || eyeWas.distanceToSquared(camera.position) > 900, ctx.heavy.mirror === ctx.heavy.frame); eyeWas.copy(camera.position); turned = false; amb.update(skyD, force); if (amb.light.ready && ctx.mods.props && !lampsTaken) { takeLamps(ctx); lampsTaken = true; } lamps?.update(force);
+      sky.su.uPx.value = renderer.getPixelRatio() * clamp(renderer.domElement.height / 900, 0.8, 1.6); water.far.visible = w[I.vis] > quality.far * 0.4; rain.update(dt, api.wind, cover > 0.5); drift?.update(step, api.wind, cover > 0.5);
     } };
   await amb.draw(); celestial(); await first(); return api;
 }

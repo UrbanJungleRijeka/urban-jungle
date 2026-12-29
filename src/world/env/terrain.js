@@ -16,6 +16,9 @@ void main() {
   if ( vH < 0.0 ) discard; vec3 V = vW - cameraPosition; float d = length( V ); vec2 P = vW.xz; float y = vH;
   vec4 rl = texture2D( uRelief, ( P - vec2( ${RX.toFixed(1)}, ${RZ.toFixed(1)} ) ) / ${(RS * RN).toFixed(1)} + ${(0.5 / RN).toFixed(8)} ); vec3 N = normalize( vN );
   #ifdef FARLAND
+    // At regional distances the player can drive inside the old horizon rings.
+    // The local terrain already covers this radius around the moving camera.
+    if (length(V.xz) < 1650.0) discard;
     vec2 g = ( rl.rg - 0.5 ) * 1.8; N = normalize( vec3( -g.x, 1.0, -g.y ) );
   #endif
   float slope = 1.0 - N.y, valley = rl.b - 0.5;

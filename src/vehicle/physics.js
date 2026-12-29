@@ -28,7 +28,7 @@ export async function create(ctx) {
     profile: 'classic', drifting: false, driftAngle: 0, driftTime: 0, boost: 0, boosting: false, boostMeter: null,
   };
   const prev = { p: [0, 0, 0], q: [0, 0, 0, 1] }, opt = { auto: true, assists: true, ignition: true }, inp = { ...NONE };
-  let acc = 0, cool = 0, lastHit = 0, waterT = 0, flipT = 0, safeT = 0, hornT = 0, indTurn = 0, indArmed = false, lastHead = 0; const jam = { x: 0, z: 0, t: 0, ways: 0, air: 0 }, safe = { ...START, y: undefined }, tmp = {};
+  let acc = 0, cool = 0, lastHit = 0, waterT = 0, flipT = 0, stillT = 0, safeT = 0, hornT = 0, indTurn = 0, indArmed = false, lastHead = 0; const jam = { x: 0, z: 0, t: 0, ways: 0, air: 0 }, safe = { ...START, y: undefined }, tmp = {};
   let force = false; /** what sound and HUD read: the car that is driven now, with its own limiter */ const own = { ...spec, mass: REAL.mass ?? spec.mass, limiter: REAL.limiter ?? spec.limiter, redline: (REAL.limiter ?? spec.limiter) - 200 };
   /** which handling: a session decides first, then the mission (jobs, school and old trials were balanced for the classic car), then the setting */
   function handling() {
@@ -51,7 +51,7 @@ export async function create(ctx) {
     handling(); body.reset(); body.place(x, Math.max((fl + fr + rl + rr) / 4, Math.max(fl, fr, rl, rr) - 0.06), z, h, nx, ny, nz);
     for (let i = 0; i < 200; i++) { body.step(REST, opt); body.v[0] *= 0.94; body.v[1] *= 0.97; body.v[2] *= 0.94; }                                  // let springs and tyres take the load before the first frame
     body.v.fill(0); body.w.fill(0); body.hit.speed = 0; body.brokenList.length = 0; body.pt.revArmed = false; body.gLat = body.gLon = 0; if (P.speed > 0) body.roll(P.speed);
-    acc = 0; waterT = flipT = 0; cool = 0; lastHit = 0; state.inWater = false; safeT = 0; if (!ground.sample(x, z, body.o[1] + 0.3, tmp).water) { safe.x = x; safe.y = body.o[1]; safe.z = z; safe.heading = h; } body.wheels.forEach((w, i) => { w.spin = state.wheels[i].spin; }); snap(); publish(0);
+    acc = 0; waterT = flipT = stillT = 0; cool = 0; lastHit = 0; state.inWater = false; safeT = 0; if (!ground.sample(x, z, body.o[1] + 0.3, tmp).water) { safe.x = x; safe.y = body.o[1]; safe.z = z; safe.heading = h; } body.wheels.forEach((w, i) => { w.spin = state.wheels[i].spin; }); snap(); publish(0);
   }
   /** Back on the road: the nearest lane pose that is free of colliders, inside the map and faces the legal way (the way the car faced on a two-way street). Returns the pose. */
   function resetToRoad(from = body.o) {
@@ -89,7 +89,7 @@ export async function create(ctx) {
   }
   const act = {
     indicatorL() { state.indicators = state.indicators === -1 ? 0 : -1; indTurn = 0; indArmed = false; }, indicatorR() { state.indicators = state.indicators === 1 ? 0 : 1; indTurn = 0; indArmed = false; }, hazards() { state.indicators = state.indicators === 2 ? 0 : 2; },
-    lights() { state.headlights = (state.headlights + 1) % 3; }, wipers() { state.wipers = (state.wipers + 1) % 3; }, horn(e) { if (e.down === undefined) hornT = 0.35; }, reset() { if (!ctx.arcade?.active) resetToRoad(); },
+    lights() { state.headlights = (state.headlights + 1) % 3; }, wipers() { state.wipers = (state.wipers + 1) % 3; }, horn(e) { if (e.down === undefined) hornT = 0.35; }, reset() { if (!ctx.arcade?.active && !ctx.crowd?.racing) resetToRoad(); },
     gearUp() { if (!opt.auto && body.pt.gear < 5) body.pt.shift(body.pt.gear + 1); }, gearDown() { const g = body.pt.gear; if (!opt.auto && g > -1 && (g > 0 || state.speed < 2)) body.pt.shift(g - 1); },
   };
   /** what the arcade car broke off stands again when a session starts, starts again or ends */
@@ -107,7 +107,7 @@ export async function create(ctx) {
     publish(acc / H); state.driftTime = state.drifting ? state.driftTime + n * H : 0; state.odo += Math.abs(state.speed) * n * H; state.fuel = Math.max(0, state.fuel - body.fuelBurn / spec.tank); hornT -= step; state.horn = !!I.horn || hornT > 0; if (n) hit(step); indicators();
     // recovery: water, roof, below the world
     if (body.water) { if (!waterT) events.emit('splash', { x: state.pos.x, y: state.pos.y, z: state.pos.z, speed: Math.hypot(state.vel.x, state.vel.y, state.vel.z) }); waterT += step; if (waterT >= 2) { const s = [safe.x, safe.y, safe.z]; resetToRoad(s); events.emit('respawn', { reason: 'water' }); } return; }
-    if (body.uy < 0.35 && Math.hypot(state.vel.x, state.vel.y, state.vel.z) < 0.8) { if ((flipT += step) > 3) { resetToRoad(); events.emit('respawn', { reason: 'flipped' }); } } else flipT = 0;
+    if (body.uy < 0.35) { /* on its side or roof: back on the road after 2 s of lying nearly still, after 5 s in any case */ flipT += step; stillT = Math.hypot(state.vel.x, state.vel.y, state.vel.z) < 2 ? stillT + step : 0; if (stillT > 2 || flipT > 5) { resetToRoad(); events.emit('respawn', { reason: 'flipped' }); } } else flipT = stillT = 0;
     // jammed or beached: the driver has tried for a while (both ways, or with a driven wheel in the air) and the car has not moved a metre
     if (Math.hypot(state.pos.x - jam.x, state.pos.z - jam.z) > 1) { jam.x = state.pos.x; jam.z = state.pos.z; jam.t = jam.ways = jam.air = 0; }
     else if (state.throttle > 0.4 && !state.handbrake) { jam.t += step; jam.ways |= state.gear < 0 ? 1 : 2; if (!body.wheels[0].contact || !body.wheels[1].contact) jam.air += step; if ((jam.ways === 3 && jam.t > (body.A ? 3 : 6)) || jam.air > (body.A ? 1.5 : 3)) { jam.t = jam.ways = jam.air = 0; resetToRoad(); events.emit('respawn', { reason: 'stuck' }); return; } }

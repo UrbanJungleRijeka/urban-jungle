@@ -19,7 +19,7 @@ import { createFlora } from './flora.js';
 import { lettering, material as carMaterial, plates } from './vehicles/index.js';
 import { FINE, FORMS, GREEN, MAGIC, farOut, posesOut, shapeOut, solidsOut, unpack } from './ready_form.js';
 import { ask, drop } from './ready_file.js';
-export const STAMP = '85baf9db7945'; // written by tools/bake_props_phone.mjs
+export const STAMP = '08d434a68f3d'; // written by tools/bake_props_phone.mjs
 const BUILT = typeof __PROPS_STAMP__ === 'undefined' ? STAMP : __PROPS_STAMP__; // the sources as they were when this page was built (vite.config.js); the dev server does not know it
 
 /** the file, or null: then the props are placed live */

@@ -38,6 +38,29 @@ The game can run as a static site. Start the optional service to enable player p
 - Of weather, quality and version the server keeps only words the game knows, a place must lie in the city (x and z within 5,000 m, height -50 to 600 m). An unknown word is left out, a wrong place refuses the report.
 - Browser storage is shared across an origin. Give the game its own origin when hosting it with online accounts.
 
+## Live
+Who plays now, and the others in the city. A count in the main menu, and in free roam the cars of the others. No contact between cars; races, drift, jobs and the school stay alone, so results mean the same as before.
+
+- **Server:** `server/live.mjs`, part of the same service, WebSocket without a package. In memory only: nothing about who drove where is stored or logged. `GET api/live` answers `{ok, players, city}`: everybody who drives, and those of them in free roam.
+- **Client:** `src/arcade/live.js` (line, playback; no DOM, runs in node), `src/vehicle/others.js` (cars, names, dots; built when the first other car is in sight), `src/arcade/live_wire.js` (bytes of a pose; `server/live_wire.js` is its copy, made by `server/make_tracks.mjs`). Setting "Other drivers in the city"; off = no connection. Without the service the game goes on alone and says nothing.
+- **Line:** first word `{live: 1, who: 'id.key' | null, colour}`, answer `{hi, players, city}`. A pose is 25 bytes, 10 times a second while the car moves, otherwise at least every 10 seconds; one byte says "not in the city" (a race, a menu). The server sends each player the nearest 20 cars within 1,500 m, those within 300 m ten times a second, and every 2 seconds all places in whole metres for the maps. Only who is in the city himself gets them. A car is drawn about 0.2 s late, so that there is always a next place to move to.
+- **What others see:** nickname (or "Guest" with a number), colour, place, lamps. Positions are taken as sent, only bounds are checked: a cheat can stand anywhere, but he wins nothing with it.
+- **Count:** main menu, and small in the corner of the small map while driving, in every mode; everybody who drives is counted, oneself too.
+- **Limits:** 200 connections at once, 40 per address, 240 new ones in 10 minutes per address, 25 messages a second, 512 bytes each; pages of other sites are refused (`Origin`). Silent for 45 s or hidden: gone. Measured on the server under its unit's limits (half a core, 256 MB): 100 players 15 % of a core, 200 players 32 %, 300 players 50 %, which is all it may use; 5 to 6 kB/s per player.
+- **After a change of the bytes** raise `LIVE`: an older page is told so (code 4000) and stays alone until it is loaded again. Service first, then the game.
+- **Tests:** `node server/tests/live_test.mjs` (rules, real sockets), `... load 200 20` (work and traffic), `node server/tests/live_game_test.mjs` (two games against the real service).
+
+## Crowd race
+Everybody together from the Riva to Preluk, 9.8 km, on every full and half hour. Computers only: the way leaves the centre after 1.8 km, and it was not built for phones. Cars drive through each other.
+
+- **Course:** `src/arcade/crowd_route.js` (line, finish, 80 grid places); `server/crowd_route.js` is its copy. Both come from `node tools/bake_crowd.mjs` (`--check` compares). Run it after every change of roads on the way, then update the service.
+- **Server:** `server/crowd.mjs`, driven by `live.mjs`. It owns the clock, the places and the times and measures progress along the line from the poses. Memory only: no table, no lists, no record of who raced.
+- **Client:** `src/arcade/crowd.js` (queue, grid, race, gantries), `src/ui/crowd_screens.js` (menu row, results), `src/ui/crowd_text.js`. It runs on top of free roam; `ctx.crowd.racing` switches off rules, prompts, GPS and moving the car. Damage and fuel wait outside, as in the races. The best own time stays in the browser (`uj3.crowd`).
+- **Course of events:** join by menu, pause or J, and keep driving. 20 s before the start everybody is set on the grid; until 5 s before, one can still join. The results close 3 minutes after the first one is there, at the latest 12 minutes after the start. Alone = against the clock. Who loses the line has 60 s to come back.
+- **Messages:** JSON, always `{crowd: ...}`; what they hold stands at the top of `server/crowd.mjs`. Pages without the race ignore them, so `LIVE` stays 1. `GET api/live` adds `crowd: {in, n, on}`.
+- **Trust:** poses are taken as sent. Jumps and impossible speeds do not count as progress, but a patient cheat could win. Nothing is kept, so nothing is won.
+- **Tests:** `node server/tests/crowd_test.mjs`.
+
 ## "Beat my time" links
 `https://example.org/urban-jungle/#r04-ABCDEFGH`: circuit and a random code (`src/arcade/link.js`). The part after `#` never reaches a server, so the page stays one cached file. A link points to one stored run, not to the best of somebody.
 

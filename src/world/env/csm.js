@@ -10,7 +10,7 @@ export function shareUniforms(map) {
   const U = THREE.UniformsUtils; if (!U.ujPatched) { const f = U.clone; U.clone = src => { const own = {}; for (const k in src) if (!src[k]?.ujShared) own[k] = src[k]; const d = f(own); for (const k in src) if (src[k]?.ujShared) d[k] = src[k]; return d; }; U.ujPatched = true; }
   for (const k in map) { map[k].ujShared = true; for (const s of ['standard', 'physical', 'lambert', 'phong', 'toon']) THREE.ShaderLib[s].uniforms[k] = map[k]; }
 }
-const GLSL = (n, taps, search, sx, sy, coastal) => /* glsl */`
+const GLSL = (n, taps, search, sx, sy, coastal, near = '0.006') => /* glsl */`
 		uniform vec4 ujCsm[ ${n * 4} ]; varying vec3 vUjSN;
 ${coastal ? `// Soft cloud shadows in metres. All cascades sample one moving field.
         uniform vec3 ujCloud;
@@ -30,7 +30,7 @@ ${coastal ? `// Soft cloud shadows in metres. All cascades sample one moving fie
 			vec4 X = ujCsm[ i * 4 ], Y = ujCsm[ i * 4 + 1 ], Z = ujCsm[ i * 4 + 2 ], P = ujCsm[ i * 4 + 3 ]; float tx = P.z, sc = length( X.xyz );
 			vec3 n = vec3( dot( X.xyz, N ) / sc, dot( Y.xyz, N ) / sc, dot( Z.xyz, N ) * ${RANGE}.0 );   // receiver plane in light space, metres; n.z < 0 when it faces the sun
 			vec3 Q = W + N * tx * ( 0.6 + 1.1 * ( 1.0 - clamp( -n.z, 0.0, 1.0 ) ) ); vec2 g = clamp( -n.xy / min( n.z, -0.12 ), -5.0, 5.0 );
-			vec3 c = vec3( dot( X.xyz, Q ) + X.w, dot( Y.xyz, Q ) + Y.w, dot( Z.xyz, Q ) + Z.w - ( 0.006 + tx * 0.35 ) / ${RANGE}.0 ); float rad = tx * 0.9;
+			vec3 c = vec3( dot( X.xyz, Q ) + X.w, dot( Y.xyz, Q ) + Y.w, dot( Z.xyz, Q ) + Z.w - ( ${near} + tx * 0.35 ) / ${RANGE}.0 ); float rad = tx * 0.9;
 			${search ? `if ( i < 2 ) { // how far away is whatever stands in the light? four wide taps at two heights are enough
 				float a = 0.0, b = 0.0; for ( int k = 0; k < 4; k ++ ) { vec2 o = vogelDiskSample( k, 4, phi ) * max( 0.16, tx * 2.0 ); float z = c.z + dot( g, o ) / ${RANGE}.0; a += ujTap( m, P, c.xy + o * sc, z - ${(2.2 / RANGE).toFixed(7)} ); b += ujTap( m, P, c.xy + o * sc, z - ${(11 / RANGE).toFixed(7)} ); }
 				rad = max( rad, ( 0.7 + ( 4.0 - a ) * 1.7 + ( 4.0 - b ) * 6.0 ) * 0.0056 ); }` : ''}
@@ -54,19 +54,19 @@ ${search ? `			#ifdef UJ_AMB // no sun under the ground
 		}
 `;
 export function createCascades(ctx, sun) {
-  const { quality, renderer, scene } = ctx, ext = quality.cascades ?? [22, 62, 190, 560], n = ext.length, res = quality.shadow, cols = 2, rows = n > 2 ? 2 : 1, taps = quality.shadowTaps ?? 8;
+  const { quality, renderer, scene } = ctx, ext = quality.cascades ?? [22, 62, 190, 560], n = ext.length, res = quality.shadow, cols = n === 3 && quality.finish ? 3 : 2 /* phones: no empty fourth field */, rows = n > cols ? 2 : 1, taps = quality.shadowTaps ?? 8;
   const data = new Float32Array(n * 16), u = { ujCsm: { value: data } }; if (quality.ao) u.ujCloud = { value: new THREE.Vector3() }; shareUniforms(u);
   { // chunks: world position and normal go to the fragment stage, everything else happens there
     const f = C.shadowmap_pars_fragment, a = f.indexOf('float getShadow( sampler2DShadow'), b = f.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', a);
     if (!f.includes('ujCsm')) {
-      if (a < 0 || b < 0) console.error('csm: three changed its shadow chunk'); else C.shadowmap_pars_fragment = f.slice(0, a) + GLSL(n, taps, quality.shadowSoft !== false, 1 / cols, 1 / rows, quality.ao) + '\n\t' + f.slice(b);
+      if (a < 0 || b < 0) console.error('csm: three changed its shadow chunk'); else C.shadowmap_pars_fragment = f.slice(0, a) + GLSL(n, taps, quality.shadowSoft !== false, 1 / cols, 1 / rows, quality.ao, quality.finish ? '0.032' : '0.006') + '\n\t' + f.slice(b);
       C.shadowmap_pars_vertex = C.shadowmap_pars_vertex.replace('varying vec4 vDirectionalShadowCoord', 'varying vec3 vUjSN; varying vec4 vDirectionalShadowCoord');
       C.shadowmap_vertex = C.shadowmap_vertex.replace(/#if NUM_DIR_LIGHT_SHADOWS > 0\s*?\n/, m => m + '\t\tvUjSN = shadowWorldNormal;\n');
       if (!C.shadowmap_vertex.includes('vUjSN')) console.error('csm: vertex chunk not patched');
     }
   }
   const sh = sun.shadow; sh.mapSize.set(res, res); sh.bias = sh.normalBias = 0; sh.autoUpdate = false; sh.matrix.identity(); sh._frameExtents.set(cols, rows); sh._viewportCount = n;
-  const map = sh.map = new THREE.WebGLRenderTarget(res * cols, res * rows, { format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), dt = map.depthTexture = new THREE.DepthTexture(res * cols, res * rows, THREE.UnsignedIntType);
+  const map = sh.map = new THREE.WebGLRenderTarget(res * cols, res * rows, { format: THREE.RedFormat, generateMipmaps: false, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }), dt = map.depthTexture = new THREE.DepthTexture(res * cols, res * rows, quality.finish ? THREE.UnsignedShortType /* phones: half the memory, steps of 2.6 cm, which the shader allows for */ : THREE.UnsignedIntType);
   dt.name = 'sunce.kaskade'; dt.format = THREE.DepthFormat; dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter; map.scissorTest = true; map.scissor.set(0, 0, 1, 1);
   const box = ext.map((X, i) => { const c = new THREE.OrthographicCamera(-X, X, X, -X, 1, 1 + RANGE); c.matrixAutoUpdate = false; return { i, X, k: 1, c, fr: new THREE.Frustum(), vp: new THREE.Vector4(i % cols, i / cols | 0, 1, 1), px: new THREE.Vector4(i % cols * res, (i / cols | 0) * res, res, res), at: new THREE.Vector3(1e9, 0, 0), want: new THREE.Vector3(), age: 1e9, dir: new THREE.Vector3(), turn: [0, 0.0009, 0.003, 0.007][i], max: [1, 12, 90, 480][i], step: [0, 0.12, 0.06, 0.06][i], drawn: 0, tris: 0, calls: 0 }; });
   const now = [], anchor = new THREE.Vector3(1e9, 0, 0); let tick = 0, pools = [], blocks = [];
@@ -78,14 +78,17 @@ export function createCascades(ctx, sun) {
   sh.getFrustum = k => { close(); const b = now[k], s = renderer.state; open = b; t0 = inf.triangles; c0 = inf.calls; s.scissor(b.px); s.setScissorTest(true); s.buffers.depth.setMask(true); renderer.clear(false, true, false); sh.camera.layers.mask = 1 << (BIT + b.i); return b.fr; };
   sh.camera.layers.mask = 1 << BIT;
   /** sort casters: nothing thinner than a few texels of a box is drawn into it. Sun-facing walls are drawn too, not only their backs: with backs alone a sunlit line leaks out at the foot of a shaded wall */
-  const sort = function* () { // the radius of a mesh is worked out once, at its first turn here: that is the long part, so it goes in pieces while the city is built
-    const pools_ = [], blocks_ = [], all = []; scene.traverse(o => all.push(o)); const one = o => {
+  const enter = (o, pools_, blocks_) => {
       if (!(o.isMesh || o.isLine || o.isPoints)) return; const g = o.geometry; if (!g) return; if (!g.boundingSphere && g.attributes.position && !g.isInstancedBufferGeometry) g.computeBoundingSphere();
       const nm = o.name, r = g.boundingSphere?.radius ?? 1, near = nm.startsWith('detail:') || nm.startsWith('mouldings') || nm.startsWith('streets:metal') || nm.startsWith('streets:terrace');
       if (o.castShadow || o.userData.pre) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.side === THREE.FrontSide && m.shadowSide === null) m.shadowSide = THREE.DoubleSide;
       let far = near ? Math.min(1, n - 1) : n - 1; if (!near && r < 40) for (let i = 1; i < n; i++) if (ext[i] * 2 / res > r * 0.11) { far = i - 1; break; }
       o.layers.mask &= ~(15 << BIT); for (let i = 0; i <= far && i < n; i++) o.layers.mask |= 1 << (BIT + i);
       if (o.isInstancedMesh && !o.frustumCulled) pools_.push({ o, r, far }); else if (o.isMesh && nm !== 'sjena' && o.castShadow && o.frustumCulled && g.boundingSphere && far > 0) blocks_.push({ o, far, c: g.boundingSphere.center.clone().applyMatrix4(o.matrixWorld), r: g.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis() }); };
+  /** scenery that arrives while driving casts at once, not only after the next full sort */
+  const admit = root => { root.updateMatrixWorld(true); root.traverse(o => enter(o, pools, blocks)); };
+  const sort = function* () { // the radius of a mesh is worked out once, at its first turn here: that is the long part, so it goes in pieces while the city is built
+    const pools_ = [], blocks_ = [], all = []; scene.traverse(o => all.push(o)); const one = o => enter(o, pools_, blocks_);
     for (const o of all) { one(o); yield; } pools = pools_; blocks = blocks_;
   }, classify = () => { const s = sort(); while (!s.next().done); };
   /** Who goes into this box? Pools only when one of their instances reaches it. Whatever lies wholly inside the next smaller box is left out: light runs along the box axis,
@@ -105,7 +108,7 @@ export function createCascades(ctx, sun) {
   };
   let gen = null; const some = () => { if (ctx.auto || pools.length + blocks.length < 50) classify(); else gen = sort(); }; classify(); ctx.events.on?.('ready', some);
   return {
-    u, box, map, classify, sort, get average() { return avg; }, get ready() { return ready; }, /** boxes still drawn for another light direction */ get stale() { let s = 0; for (const b of box) if (b.i && (b.due || b.dir.distanceTo(sun.position) > 0.1)) s++; return s; }, get plan() { return now.map(b => b.i); },
+    u, box, map, classify, admit, sort, get average() { return avg; }, get ready() { return ready; }, /** boxes still drawn for another light direction */ get stale() { let s = 0; for (const b of box) if (b.i && (b.due || b.dir.distanceTo(sun.position) > 0.1)) s++; return s; }, get plan() { return now.map(b => b.i); },
     /** dir: unit vector to the light; the near box follows every small step, the far ones when the turn would show */
     setDirection(d) { if (!Number.isFinite(d.x + d.y + d.z)) return; sun.position.copy(d); M.lookAt(d, O, UP); qi.setFromRotationMatrix(M); qn.copy(qi).invert(); },
     /** eye + forward (unit, horizontal), height above ground hi, ground y; force = redraw everything now; busy = the water mirror was drawn in this frame, so far boxes wait for the next one */

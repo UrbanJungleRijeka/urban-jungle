@@ -159,12 +159,24 @@ class Game {
   _mark(kind, key) { const m = this.mission, v = this.v; if (m && v && m.marks.length < 60) m.marks.push({ x: v.pos.x, z: v.pos.z, kind, key }); }
 
   // ------------------------------------------------------------------ route + GPS
+  /** the crowd race (arcade/crowd.js) runs on top of free roam */
+  get racing() { return !!this.ctx.crowd?.racing; }
+  get canMoveCar() { return this.mode === 'free' && !this.racing && !this.mission && !this.ctx.arcade?.active && !this.ctx.mods.arcade?.session; }
+  moveCar(pose) {
+    if (!this.canMoveCar || !pose || !this.v) return false;
+    this._place(pose);
+    this.stuck = this.wet = 0;
+    this.style.reset();
+    this._reroute();
+    this.ctx.mods.expansion?.stream.refresh(pose.x, pose.z, false, pose);
+    return true;
+  }
   get target() { const m = this.mission; return m ? m.stages[m.i] : this.dest; }
   _route(r) { this.route = r; this.markers.setRoute(r); this.offT = 0; }
-  _reroute(turn = 30) { const g = this.target, v = this.v; if (!g) return this._route(null); if (!v) return this._route(null); this._route(this.nav.route({ x: v.pos.x, y: v.pos.y, z: v.pos.z, heading: v.heading }, { id: g.id, s: g.s }, { turn })); this._bend(); if (this.route) this.route.track(v.pos.x, v.pos.z, v.heading); }
+  _reroute(turn = 30) { if (this.racing) return; const g = this.target, v = this.v; if (!g) return this._route(null); if (!v) return this._route(null); this._route(this.nav.route({ x: v.pos.x, y: v.pos.y, z: v.pos.z, heading: v.heading }, { id: g.id, s: g.s }, { turn })); this._bend(); if (this.route) this.route.track(v.pos.x, v.pos.z, v.heading); }
   /** GPS destination from the map. null clears. Returns street name, '' or false */
   setGPS(p) {
-    if (this.mission) { this._say('nav.busy', 'warn'); return false; } if (!p) { this.dest = null; this._route(null); this._dm && this.markers.remove(this._dm); this._dm = null; this.ev.emit('toast', { text: t('nav.cleared'), kind: 'info' }); return ''; }
+    if (this.mission || this.racing) { this._say('nav.busy', 'warn'); return false; } if (!p) { this.dest = null; this._route(null); this._dm && this.markers.remove(this._dm); this._dm = null; this.ev.emit('toast', { text: t('nav.cleared'), kind: 'info' }); return ''; }
     const f = this.nav.snap(p.x, p.z, { service: true, maxD: 60 }) ?? this.nav.far(p.x, p.z), s = f?.dist < 160 ? { ...f, ...this.nav.point(f.id, f.s) } : null; if (!s) { this.ev.emit('toast', { text: t('nav.noroute'), kind: 'warn' }); return false; }
     this.dest = this._pose(s, true); this._reroute(); if (this.route) { const h = this.route.hops[this.route.hops.length - 1]; this.dest = this._pose(s, h.fwd); } this._dm && this.markers.remove(this._dm); this._dm = this.markers.add({ ...this.dest, r: 4, kind: 'dest' });
     const name = s.edge.name || this.ctx.roads.nearest(p.x, p.z, null, 40, e => !!e.name)?.edge.name || t('hud.unnamed'); this.ev.emit('toast', { text: this.route ? t('nav.set', { s: name }) : t('nav.noroute'), kind: this.route ? 'info' : 'warn' }); return name;
@@ -212,7 +224,7 @@ class Game {
   /** name of a control on the device in use */
   _key(k, pad) { return this.ctx.mods.input?.state?.device === 'gamepad' ? t(pad) : k; }
   /** traffic rules: always in jobs, school and trials; in free roam only if the player wants them (the streets are closed for racing) */
-  /** no mode: after a circuit, before the next drive. Counts as free roam */ _ruleset() { return !this.mode || this.mode === 'free' ? this.ctx.settings.rules ?? 'off' : 'full'; }
+  /** no mode: after a circuit, before the next drive. Counts as free roam */ _ruleset() { return this.racing ? 'off' : !this.mode || this.mode === 'free' ? this.ctx.settings.rules ?? 'off' : 'full'; }
   _impact(e) {
     if (!this.mode || this.ctx.state.paused || e?.kind === 'ground' || e?.kind === 'edge') return; // the end of the map is our fault, not the driver's
     const s = Math.abs(e?.speed ?? 0), m = this.mission; if (s < 1.2 || this.time - (this._hitT ?? -9) < 0.6) return; this._hitT = this.time;
@@ -282,7 +294,7 @@ class Game {
     if (this.prev) { const a = clamp((v.speed - this.prev.s) / step / 9.81, -3, 3), y = clamp(wrap(v.heading - this.prev.h) / step * Math.PI / 180 * v.speed / 9.81, -3, 3), k = Math.min(1, step / 0.16), jump = Math.hypot(v.pos.x - this.prev.x, v.pos.z - this.prev.z) > 5; if (!jump) { this.lon += (a - this.lon) * k; this.lat += (y - this.lat) * k; } } else this.prev = {}; this.prev.s = v.speed; this.prev.h = v.heading; this.prev.x = v.pos.x; this.prev.z = v.pos.z;
     if (Math.abs(v.speed) < 0.4 && Math.max(v.throttle ?? 0, v.gear < 0 ? v.brake ?? 0 : 0) > 0.3 && !(v.handbrake > 0.5)) this.stuck = (this.stuck ?? 0) + step; else if (Math.abs(v.speed) > 1.5) this.stuck = 0;
     if (this.time - (this._saved ?? 0) > 20) this.save();
-    if (!P.revHint) { const g = this.target, held = !(this.mission?.count > 0) && !this.story.choice && v.speed === 0 && v.gear > 0 && v.brake > 0.2 && !(g && Math.hypot(g.x - v.pos.x, g.z - v.pos.z) < 15) && !(this.rules.nearSig?.length); this._revT = held ? (this._revT ?? 0) + step : 0; if (this._revT > 2 && this.ctx.settings.gearbox !== 'manual') { P.revHint = 1; this._say('toast.reverse'); this.save(); } }
+    if (!P.revHint) { const g = this.target, held = !this.racing && !(this.mission?.count > 0) && !this.story.choice && v.speed === 0 && v.gear > 0 && v.brake > 0.2 && !(g && Math.hypot(g.x - v.pos.x, g.z - v.pos.z) < 15) && !(this.rules.nearSig?.length); this._revT = held ? (this._revT ?? 0) + step : 0; if (this._revT > 2 && this.ctx.settings.gearbox !== 'manual') { P.revHint = 1; this._say('toast.reverse'); this.save(); } }
     this.rules.update(step, v, this.ctx.mods.props?.signals); const R = this.rules, r = R.info; H.limit = R.limit; H.level = R.level; H.wrongWay = R.wrongWay; H.night = R.night; H.street = r?.edge.name || ''; H.unnamed = !!r && !r.edge.name; H.offroad = !r;
     if (H.law && R.onExit && !this._exitT) { this._exitT = true; this._say('toast.exit'); }
     if (!this.style.off) this.style.update(step, v, this.lon, this.lat, R); this.story.update(step); if (this.mission && !this.profile.coach && this.mission.id === 'proba') this._coach(step, v);
@@ -291,7 +303,7 @@ class Game {
       const off = this.route.track(v.pos.x, v.pos.z, v.heading); if (off > 22) { this.offT += step; if (this.offT > 1.6) { this._reroute(); this.offT = -2; } } else this.offT = Math.min(0, this.offT + step); H.next = this.route ? this.route.next() : null; H.left = this.route ? this.route.left : 0;
       if (this.dest && !this.mission && Math.hypot(v.pos.x - this.dest.x, v.pos.z - this.dest.z) < (this.dest.quiet ? 5 : 12)) { const q = this.dest.quiet; this.dest = null; this._route(null); this.markers.remove(this._dm); this._dm = null; if (!q) this._say('nav.arrived', 'good'); }
     } else { H.next = null; H.left = 0; if (this.target && (this.offT += step) > 3) this._reroute(); }
-    if (v.inWater) { this.wet = (this.wet ?? 0) + step; if (this.wet > 1.2) { this.wet = 0; if (this.mission && this.mission.mode !== 'trial') return this._fail('water'); this._rescue('toast.water'); } } else this.wet = 0;
+    if (v.inWater) { this.wet = (this.wet ?? 0) + step; if (this.wet > 1.2) { this.wet = 0; if (this.mission && this.mission.mode !== 'trial') return this._fail('water'); this._rescue(this.racing ? null : 'toast.water'); } } else this.wet = 0;
     if (H.fuel < 0.1 && !this._low) { this._low = true; this._say('toast.lowfuel', 'warn'); } if (H.fuel > 0.2) this._low = false; if (H.fuel <= 0.001 && Math.abs(v.speed) < 0.5) { v.fuel = 0.12; this._pay(-25); this._say('toast.nofuel', 'warn', { c: euro(25) }); }
     if (!this.ctx.ground.inBounds(v.pos.x, v.pos.z, 14)) { if (this.time - (this._edgeT ?? -99) > 15) { this._edgeT = this.time; this._say('toast.edge', 'warn'); } if (!this.ctx.ground.inBounds(v.pos.x, v.pos.z, 3)) this._rescue(); }
     if ((this._scan = (this._scan ?? 0) - step) <= 0) { this._scan = 0.25; this._scanNear(v); }
@@ -306,6 +318,7 @@ class Game {
     this.coach = r;
   }
   _scanNear(v) {
+    if (this.racing) { this.prompt = this.hud.prompt = null; return; }
     for (const l of this.landmarks) if (!this.profile.found.includes(l.id) && Math.hypot(l.x - v.pos.x, l.z - v.pos.z) < l.r) { this.profile.found.push(l.id); this._pay(10); this.ev.emit('landmark', { id: l.id, name: l.name(), fact: l.fact(), n: this.profile.found.length, of: this.landmarks.length }); break; }
     this.prompt = null; if (this.mode === 'free' && !this.mission) {
       const h = v.heading * Math.PI / 180; let best = null, bd = 48; // on the marker: what F does; coming up to it: that it is there and that you have to stop

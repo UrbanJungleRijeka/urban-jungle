@@ -1,5 +1,5 @@
 // 2D static colliders (walls) in a spatial hash. Vehicle asks for segments / circles near it.
-const C = 16, key = (i, j) => (i + 512) * 2048 + (j + 512);
+const C = 16; export const key = (i, j) => (i + 512) * 2048 + (j + 512);
 export class Colliders {
   constructor() { this.grid = new Map(); this.count = 0; }
   _put(o, x0, z0, x1, z1) {

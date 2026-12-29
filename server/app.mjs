@@ -4,6 +4,7 @@ import { readNick } from './nick.mjs';
 import { Limits } from './limits.mjs';
 import { WINDOWS } from './db.mjs';
 import { exact } from './same.mjs';
+import { Live } from './live.mjs';
 
 export const VERSION = '1', KINDS = ['looks', 'missing', 'height', 'collision', 'driving', 'other'], NOTE = 400;
 /** largest bodies in bytes. A ghost has at most 32 kB, written as base64 a third more */
@@ -36,8 +37,9 @@ function readReport(b, T) {
 }
 
 // ------------------------------------------------------------------ the server
-/** {store, tracks, check, limits, log} -> http.Server, not listening yet */
-export function createApp({ store, tracks: T, check, limits = new Limits(), log = console.error }) {
+/** {store, tracks, check, limits, log, live: other RULES of live.mjs} -> http.Server, not listening yet; .live is the live connection, to be closed with it */
+export function createApp({ store, tracks: T, check, limits = new Limits(), log = console.error, live: rules = {} }) {
+  const live = new Live({ store, limits, rules, now: () => Date.now(), log });
   const age = at => Math.max(0, Math.round((store.now() - at) / 1000)), row = (r, place, me) => ({ place, nick: r.nick, value: r.value, age: age(r.at), ghost: r.ghost ?? null, me });
   // a right key is never held up by the failures of others behind the same address
   const who = (req, v) => store.auth(req.headers.authorization) ?? (limits.take('denied', v) ? no(401, 'key') : no(429, 'busy')), once = (name, v, p) => { if (!limits.take(name, v, p)) no(429, 'busy'); };
@@ -45,6 +47,8 @@ export function createApp({ store, tracks: T, check, limits = new Limits(), log 
   const still = p => { if (!store.sql.player.get(p.id)) no(401, 'key'); };
   const calls = {
     'GET health': () => ({ version: VERSION, rules: [...new Set(Object.values(T.tracks).map(t => t.rules))].join(',') }),
+    // who drives now: asked by the main menu and by the home page of the site
+    'GET live': () => live.view(),
     // counted after the body was read: another site cannot send JSON, so it cannot use up the limits of its visitors
     'POST player': async (req, v) => { const b = await body(req, SIZE.player); once('name', v); const n = readNick(b.nick); if (n.why) no(400, n.why); if (store.sql.fold.get(n.key)) no(409, 'taken'); once('player', v); const p = store.newPlayer(n); if (p.why) no(p.why === 'taken' ? 409 : 507, p.why); return { id: p.id, key: p.key, nick: n.nick }; },
     'PATCH player': async (req, v) => { const p = who(req, v), b = await body(req, SIZE.player); still(p); once('name', v, p.id); const n = readNick(b.nick); if (n.why) no(400, n.why); if (n.nick === p.nick) return { id: p.id, nick: n.nick }; const o = store.sql.fold.get(n.key); if (o && o.id !== p.id) no(409, 'taken'); once('rename', v, p.id); if (!store.rename(p.id, n)) no(409, 'taken'); return { id: p.id, nick: n.nick }; },
@@ -67,11 +71,11 @@ export function createApp({ store, tracks: T, check, limits = new Limits(), log 
       if (req.headers['sec-fetch-site'] === 'cross-site') no(403, 'bad'); // a page of another site makes its visitors call us; not counted against them
       const v = limits.visitor(req.headers['x-real-ip']); once('any', v); let u; try { u = new URL(req.url, 'http://x'); } catch { no(400, 'bad'); } const path = u.pathname.replace(/^\/(urban-jungle\/)?(api\/)?/, ''), g = /^ghost\/(\d{1,12})$/.exec(path); // only the proxy reaches this port, so its header can be trusted
       if (g && req.method === 'GET') { const b = store.ghost(+g[1]); if (!b) no(404, 'gone'); res.writeHead(200, { 'content-type': 'application/octet-stream', 'content-length': b.length, 'cache-control': 'public, max-age=31536000, s-maxage=604800, immutable' /* a browser may keep it for a year, a CDN for 7 days: the run of a deleted player has to go from there too */, 'x-content-type-options': 'nosniff' }); res.end(b); return; }
-      const f = calls[`${req.method} ${path}`]; if (!f) no(g || ['health', 'player', 'result', 'report', 'board', 'boards', 'share'].includes(path) ? 405 : 404, 'bad'); answer(res, 200, { ok: true, ...await f(req, v, u.searchParams) });
+      const f = calls[`${req.method} ${path}`]; if (!f) no(g || ['health', 'live', 'player', 'result', 'report', 'board', 'boards', 'share'].includes(path) ? 405 : 404, 'bad'); answer(res, 200, { ok: true, ...await f(req, v, u.searchParams) });
     } catch (e) {
       if (!(e instanceof Refuse)) log('[api]', req.method, e?.code ?? e?.name ?? 'error', String(e?.stack ?? '').split('\n')[1]?.trim() ?? ''); // where, not what: the message could hold typed text
       answer(res, e instanceof Refuse ? e.code : 500, { ok: false, why: e instanceof Refuse ? e.why : 'bad' }, req.complete ? null : { connection: 'close' }); if (!req.complete) { req.removeAllListeners('data'); req.resume(); setTimeout(() => req.destroy(), 500).unref(); } // the rest of a refused body is thrown away for a moment, so that the answer still arrives, then the line is cut
     }
   });
-  app.maxConnections = 512; app.maxRequestsPerSocket = 1000; app.setTimeout(15000); app.on('clientError', (e, s) => { if (s.writable) s.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncache-control: no-store\r\ncontent-length: 0\r\n\r\n'); else s.destroy(); }); return app;
+  app.live = live; app.on('upgrade', (req, sock) => live.open(req, sock)); app.maxConnections = 1024; app.maxRequestsPerSocket = 1000; app.setTimeout(15000); app.on('clientError', (e, s) => { if (s.writable) s.end('HTTP/1.1 400 Bad Request\r\nconnection: close\r\ncache-control: no-store\r\ncontent-length: 0\r\n\r\n'); else s.destroy(); }); return app;
 }

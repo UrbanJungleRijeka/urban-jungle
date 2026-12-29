@@ -19,7 +19,7 @@ function besideDeck(e, x, z, wider) {
 export function groundAt(ground, x, z, hint, out, keep = -1) {
   const E = ground.city?.edges; ground.sample(x, z, hint, out);
   // sample() prefers any deck within reach (a tunnel up to 3 m below the hill we stand on, a ramp beside us): take the terrain if that fits this wheel better
-  if (out.deck && E && Math.abs(out.y - hint) > 0.45) { const q = out.y; ground.sample(x, z, E[out.edge].tunnel ? q + 3.05 : q - 1.65, tmp); if (Math.abs(tmp.y - hint) < Math.abs(q - hint)) copy(tmp, out); }
+  if (out.deck && E?.[out.edge] && Math.abs(out.y - hint) > 0.45) { const q = out.y; ground.sample(x, z, E[out.edge].tunnel ? q + 3.05 : q - 1.65, tmp); if (Math.abs(tmp.y - hint) < Math.abs(q - hint)) copy(tmp, out); }
   out.wall = out.y > hint + STEP && !out.water;
   // leaving a tunnel sideways into higher ground: that is its side wall, only the ends are joints
   if (keep >= 0 && !out.deck && !out.water && out.y > hint + 0.3 && E?.[keep]?.tunnel && besideDeck(E[keep], x, z, 1.5)) out.wall = true;

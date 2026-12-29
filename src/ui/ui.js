@@ -45,7 +45,7 @@ class UI {
   station(i) { return (i && this.ctx.mods.audio?.radio?.stations?.[i - 1]) || t(`radio.${i}`); }
   /** free roam, the car stands or rolls at the start line of an open circuit: that circuit, first one without a medal. Else null */
   atStart() {
-    const G = this.ctx.mods.game, p = this.ctx.mods.vehicle?.state?.pos; if (!p || !this.arcadeOn || this.screen || G?.mode !== 'free' || G.mission || this.arc.session) return null;
+    const G = this.ctx.mods.game, p = this.ctx.mods.vehicle?.state?.pos; if (!p || !this.arcadeOn || this.screen || G?.racing || G?.mode !== 'free' || G.mission || this.arc.session) return null;
     const L = this.circuits.filter(d => { const a = d.path?.[0]; return a && Math.hypot(a[0] - p.x, a[1] - p.z) < 14 && this.open1(d); }); return L.find(d => !this.arc.save?.runs?.[d.id]?.m) ?? L[0] ?? null;
   }
   /** the menu is open, the city is still being built behind it */
@@ -68,7 +68,7 @@ class UI {
     if (best) { this.parked = { x: v.pos.x, y: v.pos.y, z: v.pos.z, heading: v.heading }; V.reset({ ...best, heading: a }); }
   }
   spinOff() { this.garage = false; this.gd = 0; if (this.ctx.state.started || this.off) { this.off = false; this.ctx.camera.clearViewOffset(); this.ctx.camera.updateProjectionMatrix(); } }
-  ready() { if (!this.ctx.auto) this.ctx.mods.online?.flush?.(); const W = this.wish, E = this.ctx.mods.environment; if (W.weather !== undefined) E?.setWeather?.(W.weather, true); if (W.time !== undefined) E?.setTime?.(W.time); this.wish = {}; this._still(); this.ctx.mods.game?.looks?.apply({ ...this.ctx.mods.game.profile.look }); if (this.ctx.settings.gentleBrake === undefined) this.ctx.settings.gentleBrake = true; this._access(); if (/^(main|album)$/.test(this.screen ?? '')) this.screens.refresh(); else if (/^(races|drifts)$/.test(this.screen ?? '')) { const s = this.screens; s._shownA = null; s._track(s.sel[this.screen === 'races' ? 'race' : 'drift']); } }
+  ready() { if (!this.ctx.auto || this.ctx.params?.has('live')) import('../vehicle/others.js').then(({ Others }) => { this.others = new Others(this.ctx, this); }).catch(e => console.warn('[ui] others', e)); if (!this.ctx.auto) this.ctx.mods.online?.flush?.(); const W = this.wish, E = this.ctx.mods.environment; if (W.weather !== undefined) E?.setWeather?.(W.weather, true); if (W.time !== undefined) E?.setTime?.(W.time); this.wish = {}; this._still(); this.ctx.mods.game?.looks?.apply({ ...this.ctx.mods.game.profile.look }); if (this.ctx.settings.gentleBrake === undefined) this.ctx.settings.gentleBrake = true; this._access(); if (/^(main|album)$/.test(this.screen ?? '')) this.screens.refresh(); else if (/^(races|drifts)$/.test(this.screen ?? '')) { const s = this.screens; s._shownA = null; s._track(s.sel[this.screen === 'races' ? 'race' : 'drift']); } }
   _scale() { this.root.style.fontSize = `${Math.max(innerHeight < 500 ? 11 : 13.5, Math.min(innerHeight * 0.0152, innerWidth * 0.0087)) * (this.ctx.settings.uiscale ?? 1)}px`; this.root.style.setProperty('--hs', (this.ctx.settings.hudscale ?? 1) / (this.ctx.settings.uiscale ?? 1)); }
   /** the veil of main.js is up: there is no whole picture of the city yet */
   get veiled() { return document.getElementById('veil')?.style.opacity === '1'; }
@@ -95,7 +95,7 @@ class UI {
     const cut = String(!!this.flown && this.menuT < 0.7); if (this.root.dataset.cut !== cut) this.root.dataset.cut = cut;
   }
   update(step, dt) {
-    this.screens.update(dt); this.touch.update(dt); const s = this.ctx.state, menu = !s.started; if (menu) { /* main.js places the menu camera early in the frame, before shadows and detail levels use it */ } else if (this.screen === 'garage') this._garageCam(dt); else if (this.off) { this.off = false; this.ctx.camera.clearViewOffset(); this.ctx.camera.near = 0.1; this.ctx.camera.updateProjectionMatrix(); this.root.dataset.cut = 'false'; }
+    this.others?.update(dt); this.screens.update(dt); this.touch.update(dt); const s = this.ctx.state, menu = !s.started; if (menu) { /* main.js places the menu camera early in the frame, before shadows and detail levels use it */ } else if (this.screen === 'garage') this._garageCam(dt); else if (this.off) { this.off = false; this.ctx.camera.clearViewOffset(); this.ctx.camera.near = 0.1; this.ctx.camera.updateProjectionMatrix(); this.root.dataset.cut = 'false'; }
     this.fake?.update(step); const wait = !menu && this.veiled; if (this.inS !== !!this.arc?.session || !!this.wait !== wait) { this.wait = wait; if (wait) this._still(); this._huds(); } if (this.screen) return; if (!this.inS) return this.hud.update(dt); this.ahud.update(dt);
     const f = this.ahud.fin; if (f) this.ahud.finish(dt); if (f && (this.ahud.finT > 6 || this.arc.hud?.phase === 'result')) { this.ahud.fin = null; this.screens.open('arcres', f); }
   }

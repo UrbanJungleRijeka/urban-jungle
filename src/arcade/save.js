@@ -100,7 +100,7 @@ export class Save {
   rewards() { const n = this.points(); return REWARDS.map(r => ({ ...r, got: n >= r.at })); }
   has(id) { return this.rewards().some(r => r.id === id && r.got); }
   /** for the effects: {smoke?, flame?} as colours */
-  colours() { return {}; /* tyre smoke stays white: the client saw the ochre smoke in version 27 and found it awful. No coloured smoke or flames as rewards */ }
+  colours() { return {}; /* tyre smoke stays white. No coloured smoke or flames as rewards */ }
   drove(id) { const d = this.data; d.last = id; d.order = [...d.order.filter(q => q !== id), id]; }
   /** the ghost of the circuit that was not driven for longest makes room; keep = never this one */
   dropGhost(keep = null) { const pre = 'uj3.aghost.', have = []; try { for (const id of [...this.data.order, ...Object.keys(this.runs)]) if (id !== keep && !have.includes(id) && localStorage.getItem(pre + id) !== null) have.push(id); if (!have.length) return false; localStorage.removeItem(pre + have[0]); return true; } catch { return false; } }

@@ -31,7 +31,7 @@ export function createPuddles(ctx) {
     update(step, rain, keep, dryness) { find(); let v = u.uPud.value; if (step > 0) { if (rain > 0.05) v += rain * step / 45; else if (v < keep) v = Math.min(keep, v + step / 30); else v = Math.max(keep, v - dryness * step / 420); u.uPud.value = clamp(v, 0, 1); } },
     /** 0..1: how much standing water at a place on the ground */
     at(x, z, surface = ctx.ground.surfaceAt(x, z)) {
-      const L = u.uPud.value; if (L < 0.01) return 0; const k = SOAK[surface] ?? 1; if (k <= 0.02) return 0; let a = 0.45; if (state) a = bi(state.data, state.width, state.height, 3, (x - m.x0) / (m.x1 - m.x0) * state.width, (z - m.z0) / (m.z1 - m.z0) * state.height, false);
+      const L = u.uPud.value; if (L < 0.01) return 0; const k = SOAK[surface] ?? 1; if (k <= 0.02) return 0; let a = 0.45; /* outside the centre no low spots are known: the noise alone decides, as in the mirror image */ if (state && x > m.x0 && x < m.x1 && z > m.z0 && z < m.z1) a = bi(state.data, state.width, state.height, 3, (x - m.x0) / (m.x1 - m.x0) * state.width, (z - m.z0) / (m.z1 - m.z0) * state.height, false);
       const b = k > 0.7 ? (a - 0.45) * 0.24 - 0.05 : -0.16, s = (1 - L) * DRY, q = bi(D, N, N, 2, z * 0.039 * N, x * 0.039 * N, true) * 0.55 + bi(D, N, N, 2, x * 0.0047 * N, z * 0.0047 * N, true) * 0.39 + bi(D, N, N, 2, x * 0.31 * N, z * 0.31 * N, true) * 0.06 + b * 1.35;
       return smoothstep(q, LO + s, HI + s) * smoothstep(k, 0.02, 0.25) * smoothstep(L, 0, 0.12);
     } };

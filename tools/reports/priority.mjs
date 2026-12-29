@@ -1,7 +1,7 @@
 // How urgent is a section? Numbers only, no text of a player ever gets in here. One point = one player who says "this looks wrong".
 import { locate, describe, codeOf, tracksAt, placeName } from './sections.mjs';
 export const WEIGHT = { collision: 1.5, height: 1.5, missing: 1, looks: 1, other: 0.7, none: 0.7, driving: 0.3 };
-/** a real player who took the trouble weighs more than our own critics (the client's order: the more reports, the sooner) */
+/** a real player who took the trouble weighs more than our own critics (the more reports, the sooner) */
 export const PLAYER = 4;
 export const HOUR = 3600e3, DAY = 24 * HOUR, MAX_HOUR = 3, MAX_DAY = 6, BUSY_SECTIONS = 12, REPEAT = 0.1, CIRCUIT = 1.5, MORE_FINDINGS = 0.5;
 export const FORMULA = [

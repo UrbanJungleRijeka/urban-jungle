@@ -29,7 +29,7 @@ export class Load {
     const q = this._pose(0); this.lap.querySelector('.line').style.transform = `translate(${q.x}px,${q.y}px) rotate(${q.a}deg)`;
   }
   _fill() {
-    let c = null; try { c = this.card?.(this.id ?? null, this.title); } catch (e) { console.warn('[load] card', e); } this.path = c?.path ?? ROAM; for (const p of this.lap.querySelectorAll('path')) p.setAttribute('d', this.path); this.lap.querySelector('.card').innerHTML = c?.html ?? ''; try { c?.fill?.(); } catch (e) { console.warn('[load] card', e); } this.len = this.ink.getTotalLength(); this.ink.style.strokeDasharray = `${this.len} ${this.len + 5}`; this._halt(); this.g = 0; this._size();
+    let c = null; try { c = this.card?.(this.id ?? null, this.title); } catch (e) { console.warn('[load] card', e); } this.path = c?.path ?? ROAM; for (const p of this.lap.querySelectorAll('path')) p.setAttribute('d', this.path); this.lap.querySelector('.card').innerHTML = c?.html ?? ''; try { c?.fill?.(); } catch (e) { console.warn('[load] card', e); } this.len = this.ink.getTotalLength(); this.dots = []; this.ink.style.strokeDasharray = `${this.len} ${this.len + 5}`; this._halt(); this.g = 0; this._size();
     this.lap.querySelector('.line').hidden = !this.id; this._glide(Math.max(0, this.at), this.next ?? 0, this.left, 900); // up to where the city is already, then on
   }
   /** share of the lap where the car is now */
@@ -46,7 +46,12 @@ export class Load {
   }
   /** a new plan only when the truth is ahead of the car or the next step is known */
   _follow(f) { const r = this.run, t = r?.car.currentTime ?? 0, n = this.next ?? f; if (!r ? f - this.g > 0.004 || (n - this.g > 0.004 && !this.calm) : (f > this._where() + 0.003 && t > 300) || (n > r.n + 0.004 && t > r.tc + r.tau * 0.6)) this._glide(f, n, this.left); }
-  _pose(f) { const L = this.len, s = Math.min(L, Math.max(0, f * L)), p = this.ink.getPointAtLength(s), a = this.ink.getPointAtLength(Math.max(0, s - 0.8)), b = this.ink.getPointAtLength(Math.min(L, s + 0.8)); return { x: p.x * this.k, y: p.y * this.k, a: Math.atan2(b.y - a.y, b.x - a.x) * 57.2958 + 90 }; }
+  /** a point of the line. The browser measures the whole line for every question, and a new plan asks two hundred times: so it is asked once every 0.4 units */
+  _dot(s) {
+    const D = this.dots, i = Math.floor(s / 0.4), t = s / 0.4 - i, get = k => { const q = D[k]; if (q) return q; const p = this.ink.getPointAtLength(Math.min(this.len, k * 0.4)); return D[k] = { x: p.x, y: p.y, s: Math.min(this.len, k * 0.4) }; };
+    const a = get(i), b = get(i + 1), k = b.s > a.s ? Math.min(1, t * 0.4 / (b.s - a.s)) : 0; return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k };
+  }
+  _pose(f) { const L = this.len, s = Math.min(L, Math.max(0, f * L)), p = this._dot(s), a = this._dot(Math.max(0, s - 0.8)), b = this._dot(Math.min(L, s + 0.8)); return { x: p.x * this.k, y: p.y * this.k, a: Math.atan2(b.y - a.y, b.x - a.x) * 57.2958 + 90 }; }
   _put(f) { this.car.style.transform = move(this._pose(f)); this.ink.style.strokeDashoffset = this.len * (1 - f); }
   /** the painted road covers the whole screen. Two pictures after it came it is really drawn: then phones let go of the still behind it (load.css) */
   _road(on) { const k = this.roads = (this.roads ?? 0) + 1; if (!on) return void this.el.classList.remove('road'); let n = 2; const f = () => { if (this.roads !== k) return; if (n--) requestAnimationFrame(f); else this.el.classList.add('road'); }; requestAnimationFrame(f); }

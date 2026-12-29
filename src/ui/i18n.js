@@ -3,6 +3,7 @@ import { TEXT } from './text.js';
 import { ARCADE_TEXT } from './arcade_text.js';
 import { ONLINE_TEXT } from './online_text.js';
 import { PAINT_TEXT } from './paint_text.js';
+import { CROWD_TEXT } from './crowd_text.js';
 import { SLIDE_TEXT } from './slide_text.js'; // the new slide on drift circuits
 const S = {
   // general
@@ -88,12 +89,18 @@ const S = {
   'lm.susak': ['Sušački neboder', 'Sušak Skyscraper'], 'lmf.susak': ['Neboder i kulturni dom na Sušaku dijele isti sklop iz vremena kada je Sušak bio zaseban grad.', 'The tower and the culture hall share one complex from the days when Sušak was a separate town.'],
   'album.unknown': ['Neotkriveno', 'Not found yet'], 'album.hint': ['Provezi se blizu da je otkriješ.', 'Drive close by to discover it.'], 'album.n': ['{a} od {b} otkriveno', '{a} of {b} discovered'],
   // map, photo
+  'map.move': ['Premjesti auto', 'Move car'], 'map.cancel': ['Odustani', 'Cancel'],
+  'map.pick': ['Dodirni cestu ili je odaberi tipkom Enter ili A.', 'Tap a road or select it with Enter or gamepad A.'],
+  'map.choose': ['Odaberi mjesto polaska', 'Choose a starting point'],
+  'map.unsafe': ['Nema slobodne trake. Odaberi drugu točku.', 'No clear lane here. Pick another point.'],
+  'map.wide': ['Cijela karta', 'Whole map'], 'map.place': ['Kreni odavde', 'Drive here'],
+  'map.flip': ['Okreni auto', 'Turn around'], 'map.both': ['Oba smjera', 'Both directions'], 'map.fixed': ['Smjer vožnje', 'Direction of travel'],
   'map.t': ['Karta', 'Map'], 'map.help': ['Povuci za pomak, kotačić za zum, klik za odredište', 'Drag to pan, wheel to zoom, click for a destination'], 'map.busy': ['Povuci za pomak, kotačić za zum. Odredište biraš nakon zadatka.', 'Drag to pan, wheel to zoom. Pick a destination after the task.'], 'map.clear': ['Obriši odredište', 'Clear destination'], 'map.me': ['Moj položaj', 'My position'],
   'map.k.job': ['Posao', 'Job'], 'map.k.fuel': ['Gorivo', 'Fuel'], 'map.k.shop': ['Mehaničar', 'Garage'], 'map.k.lm': ['Znamenitost', 'Landmark'], 'map.k.dest': ['Odredište', 'Destination'],
   'photo.t': ['Foto', 'Photo'], 'photo.time': ['Doba dana', 'Time of day'], 'photo.fov': ['Kut', 'Lens'], 'photo.save': ['Spremi PNG', 'Save PNG'], 'photo.hide': ['Sakrij sučelje (H)', 'Hide interface (H)'], 'photo.help': ['Povuci za okretanje, kotačić za udaljenost, WASD za pomak', 'Drag to orbit, wheel for distance, WASD to move'],
   // settings
   'set.graphics': ['Slika', 'Graphics'], 'set.driving': ['Vožnja', 'Driving'], 'set.sound': ['Zvuk', 'Sound'], 'set.world': ['Svijet', 'World'], 'set.ui': ['Sučelje', 'Interface'],
-  'set.quality': ['Kvaliteta grafike', 'Graphics quality'], 'q.auto': ['Automatski', 'Automatic'], 'q.low': ['Niska', 'Low'], 'q.medium': ['Srednja', 'Medium'], 'q.high': ['Visoka', 'High'], 'q.ultra': ['Ultra', 'Ultra'], 'set.msaa': ['Zaglađivanje rubova (MSAA)', 'Edge smoothing (MSAA)'], 'set.msaa.no': ['Ne radi na niskoj kvaliteti grafike. Odaberi barem srednju.', 'Does not work at low graphics quality. Choose medium or higher.'], 'set.dynamicRes': ['Dinamička rezolucija', 'Dynamic resolution'], 'set.fov': ['Vidno polje', 'Field of view'], 'set.gearbox': ['Mjenjač', 'Gearbox'], 'gb.auto': ['Automatski', 'Automatic'], 'gb.manual': ['Ručni', 'Manual'], 'set.assists': ['Pomoć vozaču (ABS, TC, ESC)', 'Driver aids (ABS, TC, ESC)'], 'set.rumble': ['Vibracija gamepada', 'Gamepad rumble'], 'set.rules': ['Prometna pravila u slobodnoj vožnji', 'Traffic rules in free roam'], 'ru.full': ['Pravi', 'Real'], 'ru.soft': ['Opomene', 'Warnings'], 'ru.off': ['Bez pravila', 'None'],
+  'set.quality': ['Kvaliteta grafike', 'Graphics quality'], 'q.auto': ['Automatski', 'Automatic'], 'q.low': ['Niska', 'Low'], 'q.phone': ['Za mobitel', 'For phones'], 'q.medium': ['Srednja', 'Medium'], 'q.high': ['Visoka', 'High'], 'q.ultra': ['Ultra', 'Ultra'], 'set.msaa': ['Zaglađivanje rubova (MSAA)', 'Edge smoothing (MSAA)'], 'set.msaa.no': ['Ne radi na niskoj kvaliteti grafike. Odaberi barem srednju.', 'Does not work at low graphics quality. Choose medium or higher.'], 'set.dynamicRes': ['Dinamička rezolucija', 'Dynamic resolution'], 'set.fov': ['Vidno polje', 'Field of view'], 'set.gearbox': ['Mjenjač', 'Gearbox'], 'gb.auto': ['Automatski', 'Automatic'], 'gb.manual': ['Ručni', 'Manual'], 'set.assists': ['Pomoć vozaču (ABS, TC, ESC)', 'Driver aids (ABS, TC, ESC)'], 'set.rumble': ['Vibracija gamepada', 'Gamepad rumble'], 'set.rules': ['Prometna pravila u slobodnoj vožnji', 'Traffic rules in free roam'], 'ru.full': ['Pravi', 'Real'], 'ru.soft': ['Opomene', 'Warnings'], 'ru.off': ['Bez pravila', 'None'],
   'set.master': ['Ukupna glasnoća', 'Master volume'], 'set.engine': ['Motor i gume', 'Engine and tyres'], 'set.worldvol': ['Grad i vrijeme', 'City and weather'], 'set.uivol': ['Zvukovi sučelja', 'Interface sounds'], 'set.music': ['Glasnoća glazbe', 'Music volume'], 'set.radio': ['Radijska postaja', 'Radio station'], 'radio.0': ['Isključen', 'Off'], 'radio.1': ['Postaja 1', 'Station 1'], 'radio.2': ['Postaja 2', 'Station 2'], 'radio.3': ['Postaja 3', 'Station 3'], 'set.time': ['Doba dana', 'Time of day'], 'set.freeze': ['Zamrzni vrijeme', 'Freeze time'], 'set.weather': ['Vrijeme', 'Weather'], 'set.units': ['Jedinice', 'Units'], 'un.kmh': ['km/h', 'km/h'], 'un.mph': ['mph', 'mph'], 'set.minimap': ['Mala karta', 'Minimap'], 'set.routeline': ['Crta rute na cesti', 'Route line on the road'], 'set.paint': ['Boja auta', 'Car colour'], 'set.lang': ['Jezik', 'Language'], 'set.hudscale': ['Veličina sučelja', 'Interface size'],
   'paint.yellow': ['Žuta palača', 'Palace yellow'], 'paint.red': ['Dizalica', 'Crane red'], 'paint.blue': ['Kvarner', 'Kvarner blue'], 'paint.green': ['Učka', 'Učka green'], 'paint.white': ['Bura', 'Bora white'], 'paint.black': ['Asfalt', 'Asphalt'], 'paint.grey': ['Jugo', 'Sirocco grey'],
   'set.reload.t': ['Ponovno učitavanje', 'Reload needed'], 'set.reload.d': ['Nova kvaliteta grafike vrijedi nakon ponovnog učitavanja.', 'The new graphics quality applies after a reload.'], 'set.reload.y': ['Učitaj sada', 'Reload now'], 'set.reload.n': ['Kasnije', 'Later'],
@@ -101,8 +108,8 @@ const S = {
   'ctl.key': ['Tipkovnica', 'Keyboard'], 'ctl.pad': ['Gamepad', 'Gamepad'], 'ctl.drive': ['Gas, kočnica, volan', 'Throttle, brake, steering'], 'ctl.rev': ['Rikverc (stani, pusti kočnicu pa je opet pritisni)', 'Reverse (stop, release the brake, press it again)'], 'ctl.hand': ['Ručna kočnica', 'Handbrake'], 'ctl.gears': ['Brzina gore, dolje', 'Gear up, down'], 'ctl.gears2': ['Brzina gore, dolje (druga mogućnost)', 'Gear up, down (alternative)'], 'ctl.radio': ['Radio, sljedeća postaja', 'Radio, next station'], 'ctl.cam': ['Kamera', 'Camera'], 'ctl.horn': ['Truba', 'Horn'], 'ctl.lights': ['Svjetla', 'Lights'], 'ctl.ind': ['Žmigavci', 'Indicators'], 'ctl.haz': ['Sva četiri', 'Hazards'], 'ctl.wip': ['Brisači', 'Wipers'], 'ctl.reset': ['Vrati auto na cestu', 'Put the car back on the road'], 'ctl.map': ['Karta', 'Map'], 'ctl.sv': ['Street View', 'Street View'], 'ctl.photo': ['Foto', 'Photo'], 'ctl.use': ['Prihvati, natoči', 'Accept, refuel'], 'ctl.pause': ['Pauza', 'Pause'], 'ctl.back': ['Pogled unatrag', 'Look back'], 'ctl.google': ['Google 3D prikaz', 'Google 3D view'],
   'key.dotcomma': ['Točka (.), Zarez (,)', 'Period (.), Comma (,)'], 'key.hold': ['Dolje, S', 'Down, S'], 'key.space': ['Razmaknica', 'Space'], 'key.arrows': ['Strelice, WASD', 'Arrows, WASD'], 'key.sticks': ['RT, LT, lijeva palica', 'RT, LT, left stick'], 'key.dpadu': ['Križić gore', 'D-pad up'], 'key.dpadd': ['Križić dolje', 'D-pad down'], 'key.dpadlr': ['Križić lijevo, desno', 'D-pad left, right'], 'key.none': ['', ''],
   // credits
-  'cr.map': ['Karta i podaci o gradu', 'Map and city data'], 'cr.map.d': ['© OpenStreetMap contributors, licenca ODbL', '© OpenStreetMap contributors, ODbL licence'],
-  'cr.dem': ['Visine terena', 'Terrain heights'], 'cr.dem.d': ['Terrain Tiles (Mapzen, AWS Open Data)', 'Terrain Tiles (Mapzen, AWS Open Data)'],
+  'cr.map': ['Karta i podaci o gradu', 'Map and city data'], 'cr.map.d': ['© OpenStreetMap contributors, Microsoft Building Footprints, licenca ODbL', '© OpenStreetMap contributors, Microsoft Building Footprints, ODbL licence'],
+  'cr.dem': ['Visine terena', 'Terrain heights'], 'cr.dem.d': ['Terrain Tiles (Mapzen, AWS Open Data); okolica: Državna geodetska uprava', 'Terrain Tiles (Mapzen, AWS Open Data); region: Croatian State Geodetic Administration (DGU)'],
   'cr.tex': ['Teksture', 'Textures'], 'cr.tex.d': ['Poly Haven i ambientCG, licenca CC0', 'Poly Haven and ambientCG, CC0 licence'],
   'cr.lib': ['Pogon', 'Engine'], 'cr.lib.d': ['three.js, postprocessing, N8AO', 'three.js, postprocessing, N8AO'],
   'cr.old': ['Zahvale ekipi izvorne igre Urban Jungle (2005.)', 'Thanks to the original Urban Jungle team (2005)'],
@@ -112,7 +119,7 @@ const S = {
   ],
   'cr.note': ['Sličnost sa stvarnim ulicama je namjerna. Sličnost s vašim načinom parkiranja nije.', 'Any resemblance to real streets is intentional. Any resemblance to your parking is not.'],
 };
-Object.assign(S, TEXT, ARCADE_TEXT, SLIDE_TEXT, ONLINE_TEXT, PAINT_TEXT);
+Object.assign(S, TEXT, ARCADE_TEXT, SLIDE_TEXT, ONLINE_TEXT, PAINT_TEXT, CROWD_TEXT);
 let lang = 'hr'; const subs = new Set();
 export const getLang = () => lang;
 export const setLang = l => { lang = l === 'en' ? 'en' : 'hr'; if (typeof document !== 'undefined') document.documentElement.lang = lang; subs.forEach(f => f(lang)); };

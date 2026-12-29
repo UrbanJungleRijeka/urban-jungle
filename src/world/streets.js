@@ -2,7 +2,8 @@
 // The geometry is generated from ctx.city by streets/build.js. tools/bake_streets.mjs does that ahead of time (public/data/streets.bin); without a matching file it happens here.
 import * as THREE from 'three';
 import { BASE } from '../core/load.js';
-import { TILE } from './streets/soup.js';
+import { TILE, geometry } from './streets/soup.js';
+import { closeCore, reservePerimeter } from './streets/apron.js';
 import { Batches } from './streets/batches.js';
 import { Decks } from './streets/decks_data.js';
 import { makeMaterials, farMap, LAMPS } from './streets/materials.js';
@@ -53,6 +54,18 @@ mats.setField(await work); free(bake.data?.[0]?.buffer); /* everything in it is 
   // phones: 4 MB that only the placing of plants and street furniture asks for, and that is finished beforehand there (props_phone.bin). Whoever asks all the same gets it made again. The outlines of all surfaces are read while building only; afterwards the game needs those of the car parks
   if (RUN.small) { free(steep.s.buffer); steep = null; info.steep = 0; ctx.events?.on?.('ready', () => { if (steep) { free(steep.s.buffer); steep = null; } const S = ctx.city.surfaces; ctx.city.surfaces = Object.fromEntries(Object.keys(S).map(k => [k, k === 'parking' ? S[k] : []])); }); }
 
+  // The regional ground is installed later than streets. Wait until it has
+  // either loaded or failed before putting roadblocks on the city perimeter.
+  const perimeter = reservePerimeter(ctx);
+  ctx.events?.on('ready', () => {
+    const closure = closeCore(ctx, perimeter);
+    if (!closure) return;
+    info.apron.barriers = closure.barriers;
+    const mesh = new THREE.Mesh(geometry(closure.geometry), mats.concrete.material);
+    mesh.name = 'City limits';
+    mesh.castShadow = mesh.receiveShadow = true;
+    group.add(mesh);
+  });
   const stream = bake?.list ? new StreetTiles(ctx, mats, group, bake.list) : null; bake = null; if (stream) { ctx.tiles = new Tiles(ctx, REACH); ctx.tiles.add(stream); }
 
   // ---- distance: full detail close by, then two coarser levels, then the coarse far mesh. Without a far mesh (open water) the detail simply goes.

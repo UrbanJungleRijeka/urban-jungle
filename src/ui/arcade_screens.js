@@ -12,7 +12,7 @@ const step = (d, m, s) => SAVE['stepTo']?.(d, m, s) ?? null, stair = q => `<i cl
 const btn = (a, label, cls = '', extra = '') => `<button type="button" data-f data-a="${a}" class="${/^p-| p-/.test(cls) ? cls : `a-btn ${cls}`}" ${extra}>${label}</button>`, no = d => String(+d.id.slice(1)).padStart(2, '0'), clampI = (q, n) => Math.min(n - 1, Math.max(0, q));
 const FONT = 'Bahnschrift,"DIN Alternate","Roboto Condensed","Segoe UI",sans-serif', PAPER = '#f3ead4', INK = '#0f1c20', OCHRE = '#e3ae45', TEAL = '#49b9bb';
 /** the morčić drawing as a picture for CSS (fourth medal) */
-export function morcicURL() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'); g.fillStyle = '#1f7378'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.strokeStyle = OCHRE; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 57, 0, 7); g.stroke(); morcic(g, 64, 58, 1.5); return c.toDataURL(); }
+export function morcicURL() { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d', { willReadFrequently: true }); /* read back at once: not from the graphics card */ g.fillStyle = '#1f7378'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill(); g.strokeStyle = OCHRE; g.lineWidth = 7; g.beginPath(); g.arc(64, 64, 57, 0, 7); g.stroke(); morcic(g, 64, 58, 1.5); return c.toDataURL(); }
 // rewards that can be seen on the car today; the others are not promised until they exist
 const LIVE = new Set(['roof']);
 const prize = at => t(`rw.${at}`);

@@ -533,7 +533,7 @@ export const patchLights = src => src.replace('#include <lights_fragment_begin>'
 export function facadeMaterial(ctx, styles) {
   const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }); mat.name = 'facade'; mat.defines = { ...mat.defines, DETAIL_RUST: '' }; if (ctx.quality.shadowSoft !== false) mat.defines.UJ_SOLID = ''; if (ctx.quality.name === 'low') mat.defines.FAC_LOW = ''; if (ctx.quality.phone) mat.defines.FAC_SMALL = '';
   if (ctx.quality.ao) mat.defines.COAST_SHOPS = 1;
-  const U = { ...scanTex(ctx), tNz: { value: noiseTex() }, ...shopUniforms(ctx), tDec: { value: atlasTex(ctx, 'facade_decals') }, uNight: ctx.shared.uNight, uWet: ctx.shared.uWet, uTime: ctx.shared.uTime, uHour: { value: 12 }, tSt: { value: (styles ?? new StyleTable()).texture() } }; mat.onBeforeRender = () => { U.uHour.value = ctx.mods.environment?.time ?? 12; };
+  const U = { ...scanTex(ctx), tNz: { value: noiseTex() }, ...shopUniforms(ctx), tDec: { value: atlasTex(ctx, 'facade_decals') }, uNight: ctx.shared.uNight, uWet: ctx.shared.uWet, uTime: ctx.shared.uTime, uHour: { value: 12 }, tSt: { value: (styles ?? new StyleTable()).texture() } }; mat.styles = U.tSt; /* a set of tiles hands its own table to a used material */ mat.onBeforeRender = () => { U.uHour.value = ctx.mods.environment?.time ?? 12; };
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, U);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${VERT_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERT_MAIN}`);
@@ -622,6 +622,7 @@ class Buf {
   }
 }
 const F = Float32Array, B = Uint8Array, I = Int8Array;
+const PTS = [0, 1, 2, 3].map(() => [0, 0, 0, 0, 0, 0]), OUT = [0, 0, 0];   // FacadeBuf.wall()
 export const byte = c => Math.max(0, Math.min(255, Math.round(Math.sqrt(Math.max(0, c)) * 255)));
 /** Wall style record; colours are linear [r,g,b]. */
 export const style = (o = {}) => {
@@ -662,8 +663,11 @@ export class FacadeBuf extends Buf {
   }
   /** vertical wall piece along a->b (outside on the right), from ya/yb up to yt; u0..u1, v = y - yv */
   wall(ax, az, bx, bz, ya, yb, yt, u0, u1, yv, s, nb = 0, ga = -99, gb = ga) {
-    const L = Math.hypot(bx - ax, bz - az) || 1, n = [(bz - az) / L, 0, -(bx - ax) / L];
-    this.poly([[bx, yb, bz, u1, yb - yv, yb - gb], [ax, ya, az, u0, ya - yv, ya - ga], [ax, yt, az, u0, yt - yv, yt - ga], [bx, yt, bz, u1, yt - yv, yt - gb]], n, s, nb);
+    // The corners are read at once in poly(): the same four lists serve every wall.
+    const L = Math.hypot(bx - ax, bz - az) || 1; OUT[0] = (bz - az) / L; OUT[1] = 0; OUT[2] = -(bx - ax) / L; const [p, q, r, t] = PTS;
+    p[0] = bx; p[1] = yb; p[2] = bz; p[3] = u1; p[4] = yb - yv; p[5] = yb - gb; q[0] = ax; q[1] = ya; q[2] = az; q[3] = u0; q[4] = ya - yv; q[5] = ya - ga;
+    r[0] = ax; r[1] = yt; r[2] = az; r[3] = u0; r[4] = yt - yv; r[5] = yt - ga; t[0] = bx; t[1] = yt; t[2] = bz; t[3] = u1; t[4] = yt - yv; t[5] = yt - gb;
+    this.poly(PTS, OUT, s, nb);
   }
   /** free quad / triangle, metric uv */
   flat(pts, s) {

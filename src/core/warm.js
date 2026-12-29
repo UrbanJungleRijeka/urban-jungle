@@ -11,7 +11,7 @@ export class Warm {
   /** spots: spot lights that will join later (the number of lights is part of every program) */
   constructor(ctx, spots = 0) {
     const { renderer, scene, camera, quality } = ctx; Object.assign(this, { ctx, dry: false, holes: new Set(), lost: null, slow: new Set(), renderer, scene, camera, queue: [], aside: [], bulk: [], known: new WeakSet(), sum0: 0, later: [], seen: new Set(), fly: new Set(), objs: null, tick: 0, fences: 0, skipped: 0, on: true, post: false, born: 0, done: 0, miss: new Set(), fresh: 0, mark: null, calm: false, touch: 3 });
-    this.target = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType }); this.screen = !quality.post; this.stand = Array.from({ length: spots }, () => new THREE.SpotLight(0xffffff, 0)); if (spots) scene.add(...this.stand);
+    this.target = new THREE.WebGLRenderTarget(4, 4, quality.finish ? { type: THREE.UnsignedInt101111Type, format: THREE.RGBFormat } /* as post_lite.js draws the city */ : { type: THREE.HalfFloatType }); this.screen = !quality.post && !quality.finish; this.stand = Array.from({ length: spots }, () => new THREE.SpotLight(0xffffff, 0)); if (spots) scene.add(...this.stand);
     const W = this, list = renderer.info.programs, push = list.push, draw = renderer.renderBufferDirect;
     list.push = function (...ps) { for (const p of ps) W._own(p); return push.apply(this, ps); };
     renderer.renderBufferDirect = function (cam, sc, geo, mat, obj, grp) { // sc: the city itself, or null for its shadows. W.post: the picture chain, drawn again in every frame. All else (light maps, sky, filters) may be drawn only once: never left out, it waits for its program

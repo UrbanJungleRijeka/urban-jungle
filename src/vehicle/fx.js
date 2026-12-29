@@ -120,6 +120,24 @@ void main(){ float px = max(length(dFdx(vW)), length(dFdy(vW))), ew = min(0.5 * 
       break;
     }
   }
+  // Outside the centre no piles were laid out. There the wake lifts a few loose
+  // leaves where a roadside tree stands close enough to have dropped them.
+  const wood = []; let woodAt = 0, treesBy = 0;
+  function stirRoadside(st, sp) {
+    if (T < woodAt) return;
+    woodAt = T + .25;
+    if (ctx.settings.reducedMotion === true || st.airborne || !(ctx.ground.region?.gap(st.pos.x, st.pos.z) > 20)) return;
+    ctx.colliders.query(st.pos.x, st.pos.z, 8, st.pos.y - 1, st.pos.y + 4, wood);
+    treesBy = 0;
+    for (const o of wood) if (o.t === 1 && o.kind === 'tree' && o.r > .165 && o.r < .4 && Math.hypot(o.x - st.pos.x, o.z - st.pos.z) < 8) treesBy++;
+    wood.length = 0;
+    if (!treesBy || Math.random() > .25 + .15 * treesBy) return;
+    for (let i = 0, n = 1 + Math.random() * Math.min(3, sp / 7) | 0; i < n; i++) {
+      const a = J(.95), back = 2.1 + Math.random();
+      born(KIND.leaf, st.pos.x - fw.x*back + r.x*a, st.pos.y + .04, st.pos.z - fw.z*back + r.z*a,
+        st.vel.x*.3 + J(1.3), .6 + Math.random()*Math.min(1.5, sp / 12), st.vel.z*.3 + J(1.3), 1.2 + Math.random(), .032, .044);
+    }
+  }
   return { group: [cs.mesh, gl.mesh, parts, marks], /** hangs on the car's body */ flame: flame.mesh, born, /** colour of tyre smoke and of the exhaust flame (rewards); null = standard */ setSmoke(hex) { pu.uSmoke.value.set(hex ?? 0xe7e8ea); }, setFlame(hex) { pu.uFlame.value.set(hex ?? 0xffae5a); }, /** forget all skid marks */ wipe, get marks() { return count; }, cs: cs.mesh, glow: gl.mesh,
     /** h = simulation step; st = vehicle state; body = rigid body (contacts); ex = 1 / exposure; brake = 0..1 light level of the tail */
     update(h, st, body, ex, brake, dist) {
@@ -173,7 +191,7 @@ void main(){ float px = max(length(dFdx(vW)), length(dFdy(vW))), ew = min(0.5 * 
       }
       if (NR) rival(h, HI);
       // leaves that lie at the edge of the road dance up in the wake
-      if (fine && sp > 8 && wet < .45) stirLeaves(st, sp);
+      if (fine && sp > 8 && wet < .45) { stirLeaves(st, sp); stirRoadside(st, sp); }
       if (HQ && wet < 0.4 && sp > 9 && (st.surface !== 'road' || !fine && Math.sin(st.pos.x * 0.05) * Math.cos(st.pos.z * 0.06) > 0.55)) for (let n = due(22, (sp - 8) * (st.surface === 'grass' ? 0.15 : 0.7), h); n > 0; n--) { const a = J(1), x = st.pos.x - fw.x * 2.3 + r.x * a, z = st.pos.z - fw.z * 2.3 + r.z * a; born(KIND.leaf, x, st.pos.y + 0.03, z, st.vel.x * 0.35 + J(1.4), 0.8 + Math.random() * 1.6, st.vel.z * 0.35 + J(1.4), 1.2 + Math.random(), 0.030, 0.030 + Math.random() * 0.018); }
       // exhaust flames: a bang when boost comes in or the throttle snaps shut at high revs, short tongues while it lasts
       { const thr = st.throttle ?? 0; if (boost > 0.25 && boostWas <= 0.25) pop = 0.14; if ((thrWas > 0.7 && thr < 0.2 && st.rpm > 4600) || (st.gear > gearWas && gearWas > 0 && thr > 0.8 && st.rpm > 3500)) pop = Math.max(pop, 0.10); thrWas += (thr - thrWas) * Math.min(1, h * 9); gearWas = st.gear; boostWas = boost; pop = st.profile === 'real' ? 0 : Math.max(0, pop - h); /* no flame on the realistic car */

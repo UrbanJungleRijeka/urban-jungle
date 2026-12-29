@@ -59,7 +59,7 @@ export class Writer {
     // quantise and merge
     const M = new Map(), re = new Uint32Array(soup.n), q = [], ground = ['asphalt', 'paving', 'soft', 'far'].includes(key);
     for (let i = 0; i < soup.n; i++) {
-      const X = Math.round((soup.P[i * 3] - x0) * K.q), Z = Math.round((soup.P[i * 3 + 2] - z0) * K.q), h = K.rel ? G.heightAt(x0 + X / K.q, z0 + Z / K.q) : 0, Y = Math.round((soup.P[i * 3 + 1] - (K.rel ? (ground || key === 'kerb' ? G.heightAt(soup.P[i * 3], soup.P[i * 3 + 2]) : h) : 0)) * K.y);
+      const X = Math.round((soup.P[i * 3] - x0) * K.q), Z = Math.round((soup.P[i * 3 + 2] - z0) * K.q), h = K.rel ? G.heightAt(x0 + X / K.q, z0 + Z / K.q) : 0, own = K.rel && (ground || key === 'kerb') ? G.heightAt(soup.P[i * 3], soup.P[i * 3 + 2]) : h, flip = key === 'kerb' && Math.abs(own - h) > 6 /* rounding moved the point across the foot of a wall: against the ground there it would jump up or down by the height of the wall */, Y = Math.round((soup.P[i * 3 + 1] - (flip ? h : own)) * K.y); if (flip && globalThis.FLIPS) globalThis.FLIPS.push([key, x0 + X / K.q, z0 + Z / K.q, own - h]);
       const [u, v, r, g, b, a] = canon(key, soup.U[i * 2], soup.U[i * 2 + 1], soup.C.subarray(i * 4, i * 4 + 4)), t = [X, Y, Z, Math.round(u * K.uv), Math.round(v * K.uv), r, g, b, a, Math.round(soup.N[i * 4] / 1638), Math.round(soup.N[i * 4 + 1] / 1638), Math.round(soup.N[i * 4 + 2] / 1638)], k = t.join();
       let j = M.get(k); if (j === undefined) { M.set(k, j = q.length); t.nx = soup.N[i * 4] / 32767; t.ny = soup.N[i * 4 + 1] / 32767; t.nz = soup.N[i * 4 + 2] / 32767; q.push(t); } re[i] = j;
     }

@@ -70,7 +70,7 @@ export class Rules {
   }
   /** did the last 34 m of driving take a turn at a junction (as the GPS would announce it), or was it only a bend? */
   _turn({ used, free }, r) {
-    const E = this.nav.edges, N = this.ctx.city.nodes, ord = []; for (let k = 33; k >= 0; k--) { const id = this.he[(this.n - 1 - k + BUF * 4) % BUF]; if (id >= 0 && !ord.includes(id)) ord.push(id); } if (!ord.includes(r.id)) ord.push(r.id);
+    const E = this.nav.edges, N = this.nav.city.nodes, ord = []; for (let k = 33; k >= 0; k--) { const id = this.he[(this.n - 1 - k + BUF * 4) % BUF]; if (id >= 0 && !ord.includes(id)) ord.push(id); } if (!ord.includes(r.id)) ord.push(r.id);
     const near = c => { for (let k = 0; k < 34; k++) { const q = (this.n - 1 - k + BUF * 4) % BUF; if (Math.hypot(this.hx[q] - c[0], this.hz[q] - c[2]) < 9) return true; } return false; }, big = id => E[id].cls !== 'service';
     const at = (id, n, d) => { const e = E[id], L = e.cum[e.cum.length - 1], f = e.a === n; return this.nav.point(id, f ? Math.min(d, L) : Math.max(0, L - d), f); };
     for (const n of new Set(ord.flatMap(id => [E[id].a, E[id].b]))) {

@@ -14,6 +14,7 @@ import { Lean, letGo } from './core/lean.js';
 import { Slice } from './core/slice.js';
 import { wholePictures } from './core/whole.js';
 import { smallPictures } from './core/small.js';
+import { KTX, instead, ktxCard } from './core/ktx.js';
 import { PHONE, RUN, guard } from './core/device.js';
 import { away } from './core/away.js';
 import { WEBKIT, noFlat, withoutFlat } from './core/noflat.js';
@@ -44,13 +45,14 @@ const say = (hr, en) => document.documentElement.lang === 'en' ? en : hr;
 const boot = document.getElementById('boot') ?? document.body.appendChild(Object.assign(document.createElement('div'), { id: 'boot', innerHTML: '<div><u></u><span class="sub"></span></div><p></p>' })), bootLine = boot.querySelector('u'), bootText = boot.querySelector('p'); boot.querySelector('.sub').textContent = say('Rijeka 1:1, utrke i drift', 'Rijeka 1:1, racing and drifting'); // stands in index.html: it is there before this file has arrived
 const progress = (f, msg) => { bootLine.style.clipPath = `inset(0 ${100 - Math.min(100, f * 78).toFixed(1)}% 0 0)`; /* the last step is 1.2 */ bootText.textContent = msg; return new Promise(r => setTimeout(r)); };
 
-guard.choose(q.get('q') ?? (probe ? 'low' : null), stored, auto || !!probe); const quality = { ...PRESETS[RUN.small ? 'phone' : RUN.name] }; // the player's choice, else what the device can carry; one level less when the last start died (core/device.js)
+guard.choose(q.get('q') ?? (probe ? 'low' : null), stored, auto || !!probe); const quality = { ...PRESETS[RUN.small ? RUN.fine ? 'phoneFine' : 'phone' : RUN.name], ...(import.meta.env?.DEV && q.has('pq') ? JSON.parse(q.get('pq')) : {}) /* workshop: single values of the level, to measure what each costs */ }; // the player's choice, else what the device can carry; one level less when the last start died (core/device.js)
 textures.setAnisotropy(quality.aniso);
 const canvas = document.getElementById('view');
-const renderer = (() => { try { return new THREE.WebGLRenderer({ canvas, antialias: !quality.post && !quality.phone, powerPreference: 'high-performance', logarithmicDepthBuffer: false }); } catch (e) { guard.leave(); fatal(say('Preglednik nije uspio pokrenuti 3D prikaz (WebGL 2). Zatvori druge kartice i pokušaj ponovno.', 'The browser could not start 3D graphics (WebGL 2). Close other tabs and try again.')); throw e; } })();
+const renderer = (() => { try { return new THREE.WebGLRenderer({ canvas, antialias: !quality.post && !quality.phone, depth: !quality.finish /* phones: only finished pictures arrive here, the depth lies with the city's own target */, powerPreference: 'high-performance', logarithmicDepthBuffer: false }); } catch (e) { guard.leave(); fatal(say('Preglednik nije uspio pokrenuti 3D prikaz (WebGL 2). Zatvori druge kartice i pokušaj ponovno.', 'The browser could not start 3D graphics (WebGL 2). Close other tabs and try again.')); throw e; } })();
 noFlat(renderer.getContext(), q.has('noflat') ? q.get('noflat') === '1' : WEBKIT);
 const texts = quality.phone ? slimShaders(renderer.getContext(), q.get('slim') !== '0') : null; // phones: shader texts without the branches that are switched off
 if (probe) { probe.card(renderer.getContext()); probe.shaders(renderer.getContext()); if (probe.steps) probe.end(); }
+ktxCard(renderer, RUN.fine);
 const pictures = quality.phone ? smallPictures(renderer.getContext()) : q.get('texold') === '1' || PHONE ? null : wholePictures(renderer.getContext()); // pictures go to the card in one piece: half the memory on Windows. ?texold=1: as before
 renderer.debug.checkShaderErrors = !!import.meta.env?.DEV;
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
@@ -63,6 +65,7 @@ const MODULES = {
   environment: [['Nebo, more i svjetlo', 'Sky, sea and light'], () => import('./world/environment.js')], streets: [['Ulice', 'Streets'], () => import('./world/streets.js')],
   landmarks: [['Znamenitosti', 'Landmarks'], () => import('./world/landmarks.js')], buildings: [['Zgrade', 'Buildings'], () => import('./world/buildings.js')],
   props: [['Drveće, rasvjeta i znakovi', 'Trees, lamps and signs'], () => import('./world/props.js')], vehicle: [['Fizika vožnje', 'Driving physics'], () => import('./vehicle/physics.js')],
+  expansion: [['Rijeka i okolica', 'Greater Rijeka'], () => import('./world/expansion/index.js')],
   car: [['Automobil', 'Car'], () => import('./vehicle/car.js')], cameras: [['Kamere', 'Cameras'], () => import('./vehicle/cameras.js')], input: [['Upravljač', 'Controls'], () => import('./vehicle/input.js')],
   audio: [['Zvuk', 'Sound'], () => import('./audio/audio.js')], game: [['Misije', 'Jobs'], () => import('./game/game.js')], arcade: [['Utrke i drift', 'Racing and drifting'], () => import('./arcade/arcade.js')], ui: [['Sučelje', 'Menus'], () => import('./ui/ui.js')], post: [['Efekti', 'Effects'], () => import('./world/post.js')], google: [['Google 3D', 'Google 3D'], () => import('./world/google.js')],
 };
@@ -89,9 +92,9 @@ function autoResolution(ms) { // ms = real frame time; needs a second of evidenc
 // stage 0: programs of what is on the screen, 1: everything else and all uploads, 2: done. A drive starts (go) when the view from the car is whole and on the card; what is hidden (rain, night, far places) follows a little per frame during the countdown.
 /** ctx.slice: long work pauses for the menu (core/slice.js). ?slice=1: on test pages too, to compare the results */
 const slice = ctx.slice = new Slice(20); if (q.get('slice') === '1') slice.on = true;
-const uses = n => !(only && !only.includes(n)) && !skip.includes(n), CORES = Math.max(4, Math.min(16, navigator.hardwareConcurrency || 8)), tick = () => new Promise(r => setTimeout(r, 12));
+const region = q.get('region') !== '0' && (!RUN.lite || (RUN.fine && KTX.on) || q.get('region') === '1'); /* phones: in squares ahead of the car (expansion/squares.js), only together with the compressed pictures, or the memory does not suffice (docs/PHONE.md). After a start that died they keep the centre. ?region=0 leaves it out, ?region=1 forces it */ const uses = n => (n !== 'expansion' || region) && !(only && !only.includes(n)) && !skip.includes(n), CORES = Math.max(4, Math.min(16, navigator.hardwareConcurrency || 8)), tick = () => new Promise(r => setTimeout(r, 12));
 // The menu comes first: these modules need only the map. The city is built behind the open menu, and 'ready' says that all of it is there. COST: share of each module in the bar (measured, cold visit)
-const FIRST = ['vehicle', 'input', 'audio', 'game', 'arcade', 'ui'], COST = { environment: 20, streets: 16, landmarks: 16, buildings: 30, props: 47, car: 4, cameras: 2, post: 1, google: 1 }; let since = 0, after = 0, high = 0, loaded = 0, want = null, floor = 0, part = null, wanted = '';
+const FIRST = ['vehicle', 'input', 'audio', 'game', 'arcade', 'ui'], COST = { expansion: 18, environment: 20, streets: 16, landmarks: 16, buildings: 30, props: 47, car: 4, cameras: 2, post: 1, google: 1 }; let since = 0, after = 0, high = 0, loaded = 0, want = null, floor = 0, part = null, wanted = '';
 /** share of the module under way: from the time that a unit of COST took so far; it never says that a module is done before it is */
 const inside = () => { if (!part) return 0; const x = (performance.now() - part.t) / part.ms; return part.share * (x < 0.7 ? x : 0.7 + 0.28 * (1 - 1 / (1 + (x - 0.7) * 3))); };
 /** programs, geometries and pictures that the first picture still waits for */
@@ -176,7 +179,7 @@ function trim(started) { if (lean?.done || q.get('lean') === '0') return; if (!l
 const get = f => fetch(/^http/.test(f) ? f : BASE + f, { priority: 'low' }).then(r => r.blob()).catch(() => {});
 function ahead() {
   const lo = quality.name === 'low' ? '_low' : '', half = lo || quality.name === 'medium' ? '_low' : '', T = import.meta.env?.VITE_WEBP === '1' ? 'webp' : 'jpg', sets = ['concrete', 'stone_wall', 'rock', 'grass', 'gravel', 'plaster', 'roof_tiles'].flatMap(n => [`${n}_diff.${T}`, `${n}_nor.${T}`]);
-  for (const f of [...[0, 1, 2, 3].map(i => `street_scan_${i}.webp`), 'street_tint.webp', ...sets, ...['2kc', '2kn', 'matc', 'matn', 'rooms'].map(n => `facade_${n}${half}.webp`), `facade_display${lo}.webp`, `facade_decals${lo}.webp`, 'props_art.webp']) get(`textures/${f}`);
+  for (const f of [...[0, 1, 2, 3].map(i => `street_scan_${i}.webp`), 'street_tint.webp', ...sets, ...['2kc', '2kn', 'matc', 'matn', 'rooms'].map(n => `facade_${n}${half}.webp`), `facade_display${lo}.webp`, `facade_decals${lo}.webp`, 'props_art.webp']) if (!instead(f)) get(`textures/${f}`);
   for (const f of ['landmarks.bin', 'props.bin', 'solids.bin', 'vehicles.bin']) get(`data/${f}`); get(import.meta.env?.VITE_PACKED === '1' ? 'data/car_p.bin' : new URL('./vehicle/model/car.bin', import.meta.url).href); import('./world/props/flora/planted.js').then(m => m.STAMP === 'none' || get(`data/${m.fileOf(quality.props)}?v=${m.STAMP}`)).catch(() => {});
 }
 const CORE = new Set(['environment', 'streets', 'vehicle', 'car', 'cameras', 'input', 'ui']);
@@ -212,7 +215,7 @@ async function probeSteps() {
   const build = async n => { const m = await MODULES[n][1](); ctx.mods[n] = await m.create(ctx); timings[n] = Math.round(performance.now()); ctx.events.emit('made', { name: n }); };
   for (const n of FIRST.filter(uses)) await P.run(n, () => build(n)); if (!await P.run('menu', () => openMenu())) { resize(); slice.on = true; }
   for (const n of ['environment', 'car', 'streets', 'landmarks', 'buildings', 'props', 'cameras', 'post'].filter(uses)) { await P.run(P.PARTS.includes(n) ? `m:${n}` : n, async () => { await build(n);
-    if (/^(streets|buildings|landmarks)$/.test(n) && quality.phone) letGo(scene.getObjectByName(n)); if (n === 'environment') { renderer.toneMapping = quality.post ? THREE.NoToneMapping : THREE.CustomToneMapping; const m = ctx.mods.environment?.csm?.map; if (m) renderer.initRenderTarget(m); } }); }
+    if (/^(streets|buildings|landmarks)$/.test(n) && quality.phone) letGo(scene.getObjectByName(n)); if (n === 'environment') { renderer.toneMapping = quality.post || quality.finish ? THREE.NoToneMapping : THREE.CustomToneMapping; const m = ctx.mods.environment?.csm?.map; if (m) renderer.initRenderTarget(m); } }); }
   warm.lights(); await P.run('scans', () => Promise.race([textures.texturesReady(), P.sleep(15000)])); resize(); ctx.mods.vehicle?.reset?.(); loaded = 1; after = performance.now(); ctx.state.city = true; slice.on = false; stage = 2; go = true; ctx.state.hold = false; try { ctx.events.emit('ready'); } catch (e) { P.trouble(e.message); }
   intro = null; load.paint({ on: false }); veil.remove(); ctx.mods.ui?.close?.(); // the pictures of the parts are to be seen, not the still of the menu
   /** street tiles around the camera, as behind the menu; ends with what is there */
@@ -255,11 +258,12 @@ async function start() {
     const ui = ctx.mods.ui, track = ui?.def(q.get('testDrive'));
     if (track && ui.open1(track)) ui.screens.press('drive:' + track.id);
   }
+  if (ctx.mods.ui?.map?.shape) await slice.run(ctx.mods.ui.map.shape()); // before the streets: they change the areas
   const rest = names.filter(n => !FIRST.includes(n)); { const c = rest.indexOf('car'), e = rest.indexOf('environment'); if (c > e && e >= 0) rest.splice(e + 1, 0, ...rest.splice(c, 1)); } // the car needs only the sky, and its paint is one of the longest programs
   for (const n of rest) {
     if (gone) return;
     if (auto) await progress(0.9, say(...MODULES[n][0])); else await tick(); const t = performance.now(), c = COST[n] ?? 1; part = { n, t, share: c / sum, ms: c * unit }; if (!await make(n)) return; if (c > 4) unit = 0.5 * (unit + (performance.now() - t) / c); part = null; loaded = (done += COST[n] ?? 0) / sum; if (quality.phone && /^(streets|buildings|landmarks)$/.test(n)) letGo(scene.getObjectByName(n));
-    if (n === 'environment') { renderer.toneMapping = quality.post ? THREE.NoToneMapping : THREE.CustomToneMapping; } if (n === 'car') warm.lights(); if (!auto) warm.collect(); { const m = n === 'environment' && ctx.mods.environment?.csm?.map; if (m) renderer.initRenderTarget(m); } /* the shadow map must exist before anything is drawn that asks for it, in tests too */ if (n !== 'post') warm.add(); if (!auto) { if (n === 'car' || (n === 'environment' && !uses('car'))) await fronts(); soon(); if (quality.phone && /^(environment|car|streets|landmarks|buildings|props)$/.test(n)) await calm(); } // compiles on the other cores while the next module loads
+    if (n === 'environment') { renderer.toneMapping = quality.post || quality.finish ? THREE.NoToneMapping : THREE.CustomToneMapping; } if (n === 'car') warm.lights(); if (!auto) warm.collect(); { const m = n === 'environment' && ctx.mods.environment?.csm?.map; if (m) renderer.initRenderTarget(m); } /* the shadow map must exist before anything is drawn that asks for it, in tests too */ if (n !== 'post') warm.add(); if (!auto) { if (n === 'car' || (n === 'environment' && !uses('car'))) await fronts(); soon(); if (quality.phone && /^(environment|car|streets|landmarks|buildings|props)$/.test(n)) await calm(); } // compiles on the other cores while the next module loads
   }
   guard.step('textures'); const painting = textures.texturesReady(); painting.then(() => { painted = true; }); /* on a slow line the menu opens without them, a drive waits */ await Promise.race([painting, new Promise(r => setTimeout(r, 15000))]);
   addEventListener('resize', resize); resize();
@@ -280,7 +284,7 @@ async function start() {
   renderer.setAnimationLoop(now => { const dt = Math.min(0.1, Math.max(0, (now - last) / 1000)); last = now; if (!auto) guard.step(stage < 1 ? 'first pictures' : stage < 2 ? 'shaders and uploads' : ctx.state.started ? 'drive ' + Math.min(9, Math.floor((now - (timings.go ?? now)) / 10000)) + '0 s' : 'menu, city ready'); const draw = warmStep(dt); guard.tick(dt, stage < 2 || (ctx.state.started && !go)); road = go && ctx.state.started && !ctx.state.paused && !!ctx.tiles?.gap(); if (!road) roadMax = 0; if (road && !auto && !probe) roadVeil(); else if (!auto && stage < 2) showVeil(); else if (!auto && veil.isConnected) load.paint({ on: false }); const drawn = frame(dt, draw); shade(draw && !drawn && !ctx.state.started); if (drawn && stage && !ctx.state.shown) { ctx.state.shown = true; timings.shown = Math.round(performance.now()); ctx.events.emit('shown'); } /* the first real picture is on the screen */ if (!auto && !document.hidden && (stage === 2 || (go && now - timings.go > 6000))) autoResolution(dt * 1000); });
 }
 const timings = {}; let freeCam = null;
-const ORDER = ['input', 'game', 'arcade', 'vehicle', 'car', 'cameras', 'environment', 'streets', 'landmarks', 'buildings', 'props', 'google', 'audio', 'ui'];
+const ORDER = ['input', 'game', 'arcade', 'vehicle', 'car', 'cameras', 'environment', 'streets', 'landmarks', 'buildings', 'props', 'expansion', 'google', 'audio', 'ui'];
 const bad = {}, placeFree = () => { camera.position.set(...freeCam.p); camera.lookAt(...freeCam.t); camera.fov = freeCam.fov; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); };
 function frame(dt, render = true) {
   const s = ctx.state, step = s.paused || !go || road ? 0 : dt * s.slow; s.time += step; ctx.shared.uTime.value += dt;

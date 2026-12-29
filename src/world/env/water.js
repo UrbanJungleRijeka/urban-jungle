@@ -7,7 +7,7 @@ import { waveArray, LOOP } from './waves.js';
 import { sendOnce } from '../../core/free.js';
 import { DATA } from './data.js';
 import { waveData } from './precompute.js';
-import { mirrorSteps, LAYER } from './mirrorset.js';
+import { mirrorSteps, lend, LAYER } from './mirrorset.js';
 import { whole } from './pieces.js';
 
 /* ---- what the surface looks like at a point: slope, unresolved variance per axis, wind patches. Shared by the sea and by the lamp pillars */
@@ -162,9 +162,11 @@ export function* waterSteps(ctx, sky) {
   let levels = []; const levelAt = (x, z) => { if (x > 400) for (const s of levels) if (z >= s.za && z < s.zb) return s.a + (s.b - s.a) * (z - s.za) / Math.max(1, s.zb - s.za); return 0; };
   const add = (pos, idx, mt, to = sea) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); const me = new THREE.Mesh(g, mt); me.matrixAutoUpdate = false; to.add(me); return me; };
   // sea inside the map (exact OSM outline) and out to the clip distance
-  { const pos = [], idx = [], L = Math.min(quality.far * 1.15, 4600), poly = (ring, holes) => { const c = ring.map(p => new THREE.Vector2(p[0], p[1])), hs = holes.map(r => r.map(p => new THREE.Vector2(p[0], p[1]))), o = pos.length / 3; for (const t of THREE.ShapeUtils.triangulateShape(c, hs)) idx.push(o + t[0], o + t[1], o + t[2]); for (const v of [c, ...hs].flat()) pos.push(v.x, 0, v.y); };
+  { const pos = [], idx = [], L = 19000, poly = (ring, holes) => { const c = ring.map(p => new THREE.Vector2(p[0], p[1])), hs = holes.map(r => r.map(p => new THREE.Vector2(p[0], p[1]))), o = pos.length / 3; for (const t of THREE.ShapeUtils.triangulateShape(c, hs)) idx.push(o + t[0], o + t[1], o + t[2]); for (const v of [c, ...hs].flat()) pos.push(v.x, 0, v.y); };
     for (const s of city.sea) { yield; poly(s.ring, s.holes); }
-    poly([[m.x0, m.z0 - 1500], [m.x0, m.z1 + L], [m.x0 - L, m.z1 + L], [m.x0 - L, m.z0 - 1500]], []); poly([[m.x0, m.z1], [m.x1 + L, m.z1], [m.x1 + L, m.z1 + L], [m.x0, m.z1 + L]], []);
+    poly([[m.x0, m.z0 - L], [m.x0, m.z1 + L], [m.x0 - L, m.z1 + L], [m.x0 - L, m.z0 - L]], []);
+    poly([[m.x1, m.z0 - L], [m.x1, m.z1], [m.x1 + L, m.z1], [m.x1 + L, m.z0 - L]], []);
+    poly([[m.x0, m.z0 - L], [m.x1, m.z0 - L], [m.x1, m.z0], [m.x0, m.z0]], []); poly([[m.x0, m.z1], [m.x1 + L, m.z1], [m.x1 + L, m.z1 + L], [m.x0, m.z1 + L]], []);
     for (let i = 0; i < idx.length; i += 3) { const [a, b, c] = [idx[i] * 3, idx[i + 1] * 3, idx[i + 2] * 3]; if ((pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]) - (pos[c] - pos[a]) * (pos[b + 2] - pos[a + 2]) > 0) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } }
     add(pos, idx, mat).renderOrder = 1; }
   yield;
@@ -242,9 +244,9 @@ export function* waterSteps(ctx, sky) {
   const wind = () => { const w = ctx.mods.environment?.wind; if (!w) return; const l = Math.hypot(w.x, w.z); if (l < 0.05) return; const D = u.uWindD.value, x = w.x / l, z = w.z / l; D.z += (l - D.z) * 0.02; if (x * D.x + z * D.y < 0.985) { D.x = x; D.y = z; } };
 
   /* ---- planar mirror: half-resolution image of what stands around the water, every third frame (second on ultra) but never together with a far shadow box, and only while water is in view close by. Its subject is a stand-in: mirrorset.js */
-  const ultra = quality.name === 'ultra', every = ultra ? 2 : 3; let set = null, wait = 9;
+  const ultra = quality.name === 'ultra', every = ultra ? 2 : 3; let set = null, wait = 9; const region = lend(ctx, LAYER, /^(expansion-(walls|roofs)|Kvarner)$/, 240); /* outside the centre: houses and slopes of the region itself */
   let rt = null, vc = null, n = 0, seen = 0; const plane = new THREE.Plane(), v4 = new THREE.Vector4(), q4 = new THREE.Vector4(), cc = new THREE.Color();
-  let planeY = 0; const waterAhead = () => { let best = 1e9; const e = camera.matrixWorld.elements, x = camera.position.x, z = camera.position.z, a = Math.atan2(-e[10], -e[8]), hf = Math.atan(Math.tan(camera.fov * 0.00872665) * camera.aspect) + 0.05; for (let i = -4; i <= 4; i++) { const b = a + hf * i / 4, c = Math.cos(b), s = Math.sin(b); for (let r = 3; r < 390; r *= 1.42) if (ground.isWater(x + c * r, z + s * r)) { const l = levelAt(x + c * r, z + s * r); if (r < best) { best = r; planeY = l; } break; } } return best < 1e9; };
+  let planeY = 0, lent = 7; const nowhere = new THREE.Vector3(); /* the middle of the centre: from there the harbour mirrors what it always did */ const waterAhead = () => { let best = 1e9; const e = camera.matrixWorld.elements, x = camera.position.x, z = camera.position.z, a = Math.atan2(-e[10], -e[8]), hf = Math.atan(Math.tan(camera.fov * 0.00872665) * camera.aspect) + 0.05; for (let i = -4; i <= 4; i++) { const b = a + hf * i / 4, c = Math.cos(b), s = Math.sin(b); for (let r = 3; r < 390; r *= 1.42) if (ground.isWater(x + c * r, z + s * r)) { const l = levelAt(x + c * r, z + s * r); if (r < best) { best = r; planeY = l; } break; } } return best < 1e9; };
   const mirrored = function* () { const s = yield* mirrorSteps(ctx, map.dist); group.add(set = s); for (const o of ctx.mods.environment?.group?.children ?? []) if (o.name === 'okolica') for (const c of o.children) if (c.name === 'planine' || c.name === 'okolica') c.layers.enable(LAYER); scene.traverse(o => { if (o.isLight) o.layers.enable(LAYER); }); };
   /** what the first pictures would otherwise build at once; a generator */
   const prepare = function* () { if (!ctx.mods.props?.pools) return; if (late < 2) dress(); yield; if (planar && !set) yield* mirrored(); };
@@ -257,6 +259,7 @@ export function* waterSteps(ctx, sky) {
     const w = Math.min(1100, renderer.domElement.width >> 1), h = Math.min(620, renderer.domElement.height >> 1);
     if (!rt) { rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); vc = new THREE.PerspectiveCamera(); vc.matrixAutoUpdate = false; vc.matrixWorldAutoUpdate = false; vc.layers.set(LAYER); u.uRefl.value = rt.texture; u.uReflZ.value = rt.depthTexture; }
     else if (rt.width !== w || rt.height !== h) rt.setSize(w, h);
+    if (!(++lent & 7)) region(ctx.ground.region?.outside(camera.position.x, camera.position.z) ? camera.position : nowhere);
     const e = camera.matrixWorld.elements; vc.matrixWorld.copy(camera.matrixWorld); const o = vc.matrixWorld.elements; o[1] = -e[1]; o[5] = -e[5]; o[9] = -e[9]; o[13] = 2 * planeY - e[13]; u.uReflY.value = planeY; o[4] *= -1; o[5] *= -1; o[6] *= -1; // reflect in y = 0, then flip the up axis so winding stays right
     vc.matrixWorldInverse.copy(vc.matrixWorld).invert(); vc.projectionMatrix.copy(camera.projectionMatrix); u.uReflH.value = h * 0.5 * camera.projectionMatrix.elements[5];
     plane.set(v4.set(0, 1, 0, 0), 0.02 - planeY).applyMatrix4(vc.matrixWorldInverse); const p = vc.projectionMatrix, pe = p.elements; v4.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);

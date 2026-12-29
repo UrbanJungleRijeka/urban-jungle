@@ -25,7 +25,7 @@ export class Decks {
         let lo = 1e9, hi = -1e9; const y = Math.min(a[1], b[1]), Y = Math.max(a[1], b[1]);
         for (const v of [...q, [(a[0] + b[0]) / 2, (a[2] + b[2]) / 2]]) { const h = ground.heightAt(v[0], v[1]); lo = Math.min(lo, h); hi = Math.max(hi, h); }
         let road = false; if (e.tunnel && lo > y + 3 && lo < y + 5.5) for (let u = 0; u <= 1; u += 0.5) for (let v = 0; v <= 1; v += 0.25) { const m2 = (i, j) => q[i].map((w, t) => w + (q[j][t] - w) * u), A = m2(0, 1), B = m2(3, 2); if (ground.surfaceAt(A[0] + (B[0] - A[0]) * v, A[1] + (B[1] - A[1]) * v) === 'road') road = true; }
-        s.open = e.tunnel && ((e.levels && e.way !== 1219513451) /* the ramps of the underpass have no roof: what the surface map calls road above them is their own old carriageway */ || (lo < y + (e.levels ? 4.7 : 5.5) && !road)); s.ceil = Math.min(4.75, lo - Y - 0.3); // a street passing low over the tunnel stays whole: lower ceiling instead of an open cut
+        s.open = e.tunnel && !e.roof && ((e.levels && e.way !== 1219513451) /* the ramps of the underpass have no roof: what the surface map calls road above them is their own old carriageway */ || (lo < y + (e.levels ? 4.7 : 5.5) && !road)); s.ceil = e.roof ? 4.75 : Math.min(4.75, lo - Y - 0.3); // a street passing low over the tunnel stays whole: lower ceiling instead of an open cut
         s.cut = e.tunnel ? s.open && hi > Y - 0.3 : hi > y - 0.55; (dk.segs ??= []).push(s);
         for (let i = Math.floor((x0 - 1) / C); i <= Math.floor((x1 + 1) / C); i++) for (let j = Math.floor((z0 - 1) / C); j <= Math.floor((z1 + 1) / C); j++) { const key = i * 4096 + j; if (!this.grid.has(key)) this.grid.set(key, []); this.grid.get(key).push(s); }
       }

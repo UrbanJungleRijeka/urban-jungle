@@ -42,6 +42,9 @@ async function call(path, { method = 'GET', body, auth = false, patient = false,
 /** the server does not know this player any more: the nickname has to be chosen again */
 function forget(who) { const m = me(); if (!m || m.key !== who.key) return; write(ME, null); ev.emit('nick', { nick: null, was: m.nick }); }
 
+/** who drives now -> {ok, players, city}: city = those in free roam, where the players meet (live.js) */
+export const live = () => call('live');
+
 // ------------------------------------------------------------------ nickname
 /** the nickname of this browser, or null */
 export const nick = () => me()?.nick ?? null;

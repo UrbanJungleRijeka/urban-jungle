@@ -7,6 +7,7 @@ export const LIMITS = {
   any: { v: [[1000, MIN]] }, denied: { v: [[30, 10 * MIN]] }, name: { v: [[240, 10 * MIN]] }, player: { v: [[150, HOUR], [400, DAY]] }, rename: { p: [[5, HOUR], [15, DAY]] },
   result: { v: [[500, 10 * MIN]], p: [[40, 10 * MIN], [600, DAY]] }, report: { v: [[40, 10 * MIN], [160, DAY]], p: [[20, 10 * MIN], [80, DAY]] },
   share: { v: [[200, HOUR]], p: [[20, HOUR]] }, guess: { v: [[60, 10 * MIN]] }, // new links; codes that lead nowhere
+  live: { v: [[240, 10 * MIN]] }, // live connections that are opened; how many may be open at once: live.mjs
 };
 /** one IPv6 customer can own a /48, that is 65,536 homes. Where something is stored, all of them together may do WIDE times as much as one */
 const WIDE = 4, STORED = new Set(['player', 'result', 'report', 'share']);

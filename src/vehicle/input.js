@@ -2,7 +2,7 @@
 // steer: -1 left .. +1 right. lookX/lookY: right stick, -1..1 (right / up positive). dragX/dragY/wheel: mouse deltas in px, summed until the cameras take them.
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, toward = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
 const HELD = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', KeyB: 'back', KeyH: 'horn', ShiftLeft: 'boost', ShiftRight: 'boost', Enter: 'boost' };
-const PRESS = { KeyC: 'camera', KeyH: 'horn', KeyL: 'lights', KeyQ: 'indicatorL', KeyE: 'indicatorR', KeyX: 'hazards', KeyR: 'reset', KeyM: 'map', KeyP: 'report', KeyO: 'photo', KeyV: 'streetview', KeyF: 'interact', KeyT: 'wipers', KeyN: 'radio', Period: 'gearUp', Comma: 'gearDown', PageUp: 'gearUp', PageDown: 'gearDown' };
+const PRESS = { KeyC: 'camera', KeyH: 'horn', KeyL: 'lights', KeyQ: 'indicatorL', KeyE: 'indicatorR', KeyX: 'hazards', KeyR: 'reset', KeyM: 'map', KeyP: 'report', KeyO: 'photo', KeyV: 'streetview', KeyF: 'interact', KeyT: 'wipers', KeyN: 'radio', KeyJ: 'crowd', Period: 'gearUp', Comma: 'gearDown', PageUp: 'gearUp', PageDown: 'gearDown' };
 const PAD = { 1: 'interact', 3: 'camera', 4: 'gearDown', 5: 'gearUp', 8: 'map', 12: 'lights', 13: 'wipers', 14: 'indicatorL', 15: 'indicatorR' };   // 0 handbrake, 2 horn, 6/7 pedals, 9 pause, 11 look back
 const QUIET = new Set(['indicatorL', 'indicatorR', 'hazards', 'wipers', 'map', 'radio', 'lights', 'interact', 'streetview', 'reset']), HOLD = 0.4;   // asleep in a race or drift session; R and View there: tap = putback, held = restart
 const UI = 'button,a,input,select,textarea,label,[contenteditable],[role=dialog],[role=menu],[role=slider],[data-ui]';

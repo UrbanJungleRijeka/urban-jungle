@@ -5,6 +5,7 @@ import { levelYards } from '../world/streets/yards.js';
 import { underpass, shape, meetGround, laneRails, lowWater, wideSteps } from '../world/streets/levels.js';
 import { buildPodzidi, Steps } from '../world/streets/podzid.js';
 import { profile } from '../world/streets/profile.js';
+import { kozala } from '../world/streets/kozala.js'; // the A7 under the junction Kozala
 import { RUN } from './device.js';
 export const OFFSET = { road: 0, parking: 0, rail: 0, sidewalk: 0.13, pedestrian: 0.13, steps: 0.13, paved: 0.02, grass: 0.06, pitch: 0.03, wild: 0.0 };
 export const GRIP = { road: 1, deck: 1, parking: 0.98, pedestrian: 0.92, sidewalk: 0.95, steps: 0.85, paved: 0.95, rail: 0.75, grass: 0.55, pitch: 0.7, wild: 0.5 };
@@ -138,10 +139,11 @@ export class Ground {
     const m = this.meta = city.meta;
     this.city = city; this.h = heights; this.wet = wet; for (const b of city.buildings) if (b.id === 1090333739 || b.id === 1217117613 /* Ulica Franje Račkoga: an open gravel yard now */) b.minH = 5; /* small glass box in front of the sugar palace: it no longer stands there (buildings leave it out), so shade, camera and planting pass over it too. The entry stays: the order of the list matters */
     if (city.made) { this.steps = Steps.unpack(city.made, m); this.levels = null; /* only the shaping below needs levels: do not read them anywhere else */ } /* already shaped (core/load.js made(), tools/bake_ground.mjs) */ else { this.steps = null; evenClimb(city, heights, m, wet); underpass(city); wideSteps(city); lowWater(city); this.levels = shape(city, heights, m, wet); // map tags the coarse terrain does not know: walls, stairs, the underpass
-    this.levels.profile = profile(city, heights, m); /* smooth length profile of every street */ const fixed = this.levels.fixed; delete this.levels.fixed; this.steps = buildPodzidi(city, heights, m, fixed); this.levels.profile.again(this.steps); delete this.levels.profile.again; /* sharp steps at retaining walls */ for (const p of rockEdge(city)?.pts ?? []) p[1] = +this.heightAt(p[0], p[2]).toFixed(3); rockHill(city, heights, m); terrace(this, city, heights, m); islands(this, city, heights, m); carPark(this, city, heights, m); shedFloor(this, city, heights, m); wallFeet(this, city, heights, m); bridgeEnd(heights, m); wallSteps(this, city, heights, m); levelYards(this, city, heights, m); meetGround(city, (x, z) => this.heightAt(x, z)); laneRails(city); for (const e of city.edges) if (!e.layer || e.flat) { for (const p of e.pts) p[1] = +this.heightAt(p[0], p[2]).toFixed(3); city.nodes[e.a][1] = e.pts[0][1]; city.nodes[e.b][1] = e.pts[e.pts.length - 1][1]; } /* the map's own heights follow the ground */ forkLevel(city); } this._buildDecks(city.edges); this._raster = this._tiles = null; this._ramps = null; this._rasterScale = 1; void m;
+    this.levels.profile = profile(city, heights, m); /* smooth length profile of every street */ const fixed = this.levels.fixed; delete this.levels.fixed; this.steps = buildPodzidi(city, heights, m, fixed); this.levels.profile.again(this.steps); delete this.levels.profile.again; /* sharp steps at retaining walls */ for (const p of rockEdge(city)?.pts ?? []) p[1] = +this.heightAt(p[0], p[2]).toFixed(3); rockHill(city, heights, m); terrace(this, city, heights, m); islands(this, city, heights, m); carPark(this, city, heights, m); shedFloor(this, city, heights, m); wallFeet(this, city, heights, m); bridgeEnd(heights, m); wallSteps(this, city, heights, m); levelYards(this, city, heights, m); kozala(this, city, heights, m); meetGround(city, (x, z) => this.heightAt(x, z)); laneRails(city); for (const e of city.edges) if (!e.layer || e.flat) { for (const p of e.pts) p[1] = +this.heightAt(p[0], p[2]).toFixed(3); city.nodes[e.a][1] = e.pts[0][1]; city.nodes[e.b][1] = e.pts[e.pts.length - 1][1]; } /* the map's own heights follow the ground */ forkLevel(city); } this._buildDecks(city.edges); this._raster = this._tiles = null; this._ramps = null; this._rasterScale = 1; void m;
   }
   /** Terrain height, no decks, no kerbs (bilinear). Extends smoothly under water at bank level. */
   heightAt(x, z) {
+    if (this.region?.outside(x, z)) return this.region.height(x, z);
     const m = this.meta;
     let u = (x - m.x0) / m.cell, v = (z - m.z0) / m.cell;
     u = Math.min(m.nx - 1.001, Math.max(0, u)); v = Math.min(m.nz - 1.001, Math.max(0, v));
@@ -173,10 +175,15 @@ export class Ground {
     for (const [x, z, dx, dz, half] of DOOR_RAMPS) { const nx = dz, nz = -dx; let d = 0; while (d < 5 && up.has(this.surfaceAt(x - nx * d, z - nz * d))) d += 0.1; if (d > 0.3 && d < 5) this._addRamp({ x: x - nx * (d - 0.05), z: z - nz * (d - 0.05), dx, dz, nx, nz, half }); } // no tactile slabs there: not in this.ramps
   }
   isWater(x, z) {
+    if (this.region?.outside(x, z)) return this.region.surface(x, z) === 'water';
     const m = this.meta, i = Math.round((x - m.x0) / m.cell), j = Math.round((z - m.z0) / m.cell);
     return i < 0 || j < 0 || i >= m.nx || j >= m.nz ? false : this.wet[j * m.nx + i] === 1;
   }
-  inBounds(x, z, pad = 0) { const m = this.meta; return x > m.x0 + pad && x < m.x1 - pad && z > m.z0 + pad && z < m.z1 - pad; }
+  inBounds(x, z, pad = 0) {
+    const m = this.meta;
+    if (this.region) return this.region.distance(x, z) > pad;
+    return x > m.x0 + pad && x < m.x1 - pad && z > m.z0 + pad && z < m.z1 - pad;
+  }
   _setRaster(data, W, H, scale) { this._raster = data; this._tiles = null; this._rw = W; this._rh = H; this._rasterScale = scale; this._ramps = null; }
   /** The same labels for phones (tools/bake_surface.mjs): squares of 8 x 8 texels, 4 bits each, every different square once. 2 MB instead of 17. False: the caller takes the plain file */
   async loadTiles(url) {
@@ -206,6 +213,7 @@ export class Ground {
   async buildSurfaceRaster(scale = 2) { const { rasterise } = await import('../world/streets/raster.js'), r = rasterise(this.city, scale); this._setRaster(r.data, r.W, r.H, r.scale); }
   /** 'road' | 'sidewalk' | ... | null (water / outside / under a building) */
   surfaceAt(x, z) {
+    if (this.region?.outside(x, z)) return this.region.surface(x, z);
     if (!this.labelled) return 'road';
     const m = this.meta, i = ((x - m.x0) * this._rasterScale) | 0, j = ((z - m.z0) * this._rasterScale) | 0;
     if (i < 0 || j < 0 || i >= this._rw || j >= this._rh) return null;
@@ -248,6 +256,7 @@ export class Ground {
    * out: {y, nx, ny, nz, surface, grip, deck, edge, water}
    */
   sample(x, z, yHint = 1e9, out = {}) {
+    if (this.region?.outside(x, z)) return this.region.sample(x, z, yHint, out);
     let best = null, bd = Infinity, cand = null, side = null;
     const list = this.deckGrid.get(Math.floor(x / DECK_CELL) * 4096 + Math.floor(z / DECK_CELL));
     const terrain = this.heightAt(x, z);

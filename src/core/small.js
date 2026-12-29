@@ -6,10 +6,12 @@ const PLAIN = new Set([0x8058, 0x8C43]); // RGBA8, SRGB8_ALPHA8
 export function smallPictures(gl, from = 512 * 512) {
   const P = Object.getPrototypeOf(gl), own = (n, ...a) => P[n].apply(gl, a), stats = { halved: 0, saved: 0, whole: 0 }, half = new WeakMap(); let H = null, fb = null; // H: an order that waits for its picture. half: pictures that are smaller than three thinks
   const give = () => { const h = H; H = null; if (!h) return; stats.whole++; if (h.d) own('texStorage3D', h.t, h.n, h.f, h.w, h.h, h.d); else own('texStorage2D', h.t, h.n, h.f, h.w, h.h); };
-  const now = t => gl.getParameter(t === gl.TEXTURE_2D ? gl.TEXTURE_BINDING_2D : gl.TEXTURE_BINDING_2D_ARRAY), size = i => [i.naturalWidth || i.videoWidth || i.displayWidth || i.width, i.naturalHeight || i.videoHeight || i.displayHeight || i.height];
+  // Which picture lies in which slot is written down here: to ask the card waits for the graphics process, and that happened up to forty times in every frame.
+  let slot = gl.getParameter(gl.ACTIVE_TEXTURE) - gl.TEXTURE0, reads = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); const flats = [], piles = [];
+  const now = t => t === gl.TEXTURE_2D ? flats[slot] === undefined ? flats[slot] = gl.getParameter(gl.TEXTURE_BINDING_2D) : flats[slot] : piles[slot] === undefined ? piles[slot] = gl.getParameter(gl.TEXTURE_BINDING_2D_ARRAY) : piles[slot], size = i => [i.naturalWidth || i.videoWidth || i.displayWidth || i.width, i.naturalHeight || i.videoHeight || i.displayHeight || i.height];
   /** fill() puts a whole picture into the bound TEXTURE_2D; its half lands in T (layer z) */
   const shrink = (t, T, w, h, z, fill) => {
-    const flat = t === gl.TEXTURE_2D ? T : now(gl.TEXTURE_2D), x = own('createTexture'), was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING); own('bindTexture', gl.TEXTURE_2D, x); fill(); own('generateMipmap', gl.TEXTURE_2D);
+    const flat = t === gl.TEXTURE_2D ? T : now(gl.TEXTURE_2D), x = own('createTexture'), was = reads; own('bindTexture', gl.TEXTURE_2D, x); fill(); own('generateMipmap', gl.TEXTURE_2D);
     fb ??= own('createFramebuffer'); own('bindFramebuffer', gl.READ_FRAMEBUFFER, fb); own('framebufferTexture2D', gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, x, 1); own('bindTexture', gl.TEXTURE_2D, flat);
     if (t === gl.TEXTURE_2D) own('copyTexSubImage2D', t, 0, 0, 0, 0, 0, w >> 1, h >> 1); else own('copyTexSubImage3D', t, 0, 0, 0, z, 0, 0, w >> 1, h >> 1);
     own('framebufferTexture2D', gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0); own('bindFramebuffer', gl.READ_FRAMEBUFFER, was); own('deleteTexture', x);
@@ -32,6 +34,11 @@ export function smallPictures(gl, from = 512 * 512) {
     const T = now(t), S = w * h * 4, B = ArrayBuffer.isView(data) ? data : null; // layer by layer; a bitmap holds them one below the other
     for (let i = 0; i < d; i++) shrink(t, T, w, h, z + i, () => { if (B) own('texImage2D', gl.TEXTURE_2D, 0, q.f, w, h, 0, f, ty, B.subarray(i * S, (i + 1) * S)); else { own('pixelStorei', gl.UNPACK_SKIP_ROWS, i * h); own('texImage2D', gl.TEXTURE_2D, 0, q.f, w, h, 0, f, ty, data); own('pixelStorei', gl.UNPACK_SKIP_ROWS, 0); } });
   };
-  for (const n of ['bindTexture', 'activeTexture', 'framebufferTexture2D', 'framebufferTextureLayer', 'compressedTexSubImage2D', 'compressedTexSubImage3D', 'copyTexSubImage2D', 'copyTexSubImage3D', 'generateMipmap']) gl[n] = function (...a) { if (H) give(); return own(n, ...a); };
+  gl.activeTexture = u => { if (H) give(); slot = u - gl.TEXTURE0; P.activeTexture.call(gl, u); };
+  gl.bindTexture = (t, T) => { if (H) give(); if (t === gl.TEXTURE_2D) flats[slot] = T ?? null; else if (t === gl.TEXTURE_2D_ARRAY) piles[slot] = T ?? null; P.bindTexture.call(gl, t, T); };
+  gl.deleteTexture = T => { if (H) give(); if (T) for (const L of [flats, piles]) for (let i = 0; i < L.length; i++) if (L[i] === T) L[i] = null; P.deleteTexture.call(gl, T); };
+  gl.bindFramebuffer = (t, F) => { if (t !== gl.DRAW_FRAMEBUFFER) reads = F ?? null; P.bindFramebuffer.call(gl, t, F); };
+  gl.deleteFramebuffer = F => { if (F && reads === F) reads = null; P.deleteFramebuffer.call(gl, F); };
+  for (const n of ['framebufferTexture2D', 'framebufferTextureLayer', 'compressedTexSubImage2D', 'compressedTexSubImage3D', 'copyTexSubImage2D', 'copyTexSubImage3D', 'generateMipmap']) gl[n] = function (...a) { if (H) give(); return own(n, ...a); };
   return stats;
 }

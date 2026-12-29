@@ -17,12 +17,11 @@ import { PIPE } from '../vehicle/flame.js';
 const SAFE = `vec3 ujSafe( vec3 c ) { return any( equal( floatBitsToUint( c ) & uvec3( 0x7f800000u ), uvec3( 0x7f800000u ) ) ) ? vec3( 0.0 ) : clamp( c, 0.0, 2000.0 ); }`;
 class Guard extends Effect { constructor() { super('Guard', `${SAFE}
   void mainImage( const in vec4 inputColor, const in vec2 uv, out vec4 outputColor ) { outputColor = vec4( ujSafe( texelFetch( inputBuffer, ivec2( gl_FragCoord.xy ), 0 ).rgb ), inputColor.a ); }`, { blendFunction: BlendFunction.SRC }); } }
-class Grade extends Effect {
-  constructor(drops) {
-    super('Grade', /* glsl */`uniform float uExposure, uNight, uRainy, uFlat, uDull, uPush; uniform float uClock;
+/** the look of the game, for the big chain and for phones (post_lite.js): lens shade, exposure, colours of light and shade, tone curve */
+const LOOK = /* glsl */`uniform float uExposure, uNight, uRainy, uFlat, uDull, uPush;
       ${TONE}
-      void mainImage( const in vec4 inputColor, const in vec2 uv, out vec4 outputColor ) {
-        vec3 c = max( inputColor.rgb, 0.0 ); vec2 q = uv - 0.5; q.x *= mix( 1.0, aspect, 0.55 ); float v = dot( q, q );
+      vec3 ujLook( vec3 inColor, vec2 uv, float wide ) {
+        vec3 c = max( inColor, 0.0 ); vec2 q = uv - 0.5; q.x *= mix( 1.0, wide, 0.55 ); float v = dot( q, q );
         c *= 1.0 - 0.39 * smoothstep( 0.06, 0.87, v ) - uPush * smoothstep( 0.10, 0.62, v );
         c *= uExposure;
         const vec3 Y = vec3(0.2126, 0.7152, 0.0722);
@@ -37,10 +36,16 @@ class Grade extends Effect {
         // A soft black floor keeps the dark side of the car readable at night.
         c = max(mix(vec3(l), c, 1.035 - 0.10 * uFlat - 0.18 * smoothstep(0.62, 1.0, l)), 0.0);
         c += vec3(0.0012, 0.0025, 0.0045) * (1.0 - l) * (0.75 + 0.45 * uNight);
-        outputColor = vec4( min( c, 1.0 ), inputColor.a );
-      }
-      ${drops ? `float dh( vec2 p ) { vec3 a = fract( vec3( p.xyx ) * 0.1031 ); a += dot( a, a.yzx + 33.33 ); return fract( ( a.x + a.y ) * a.z ); }
-      vec2 drop( vec2 uv, float n, float s ) { vec2 p = vec2( uv.x * aspect, uv.y ) * n, i = floor( p ), f = fract( p ) - 0.5; float h = dh( i + s ), t = fract( h * 7.3 + uClock * ( 0.05 + 0.1 * h ) ); vec2 o = ( vec2( dh( i + s + 3.1 ), dh( i + s + 9.7 ) ) - 0.5 ) * 0.5; o.y -= t * t * 0.18; vec2 d = f - o; float r = 0.06 + 0.13 * fract( h * 31.0 ), k = smoothstep( r, r * 0.35, length( d ) ) * step( 1.0 - uRainy * 0.34, h ) * smoothstep( 1.0, 0.75, t ) * smoothstep( 0.0, 0.05, t ); return -d * k * 0.55; }
+        return min( c, 1.0 );
+      }`;
+const DROP = `float dh( vec2 p ) { vec3 a = fract( vec3( p.xyx ) * 0.1031 ); a += dot( a, a.yzx + 33.33 ); return fract( ( a.x + a.y ) * a.z ); }
+      vec2 drop( vec2 uv, float n, float s ) { vec2 p = vec2( uv.x * aspect, uv.y ) * n, i = floor( p ), f = fract( p ) - 0.5; float h = dh( i + s ), t = fract( h * 7.3 + uClock * ( 0.05 + 0.1 * h ) ); vec2 o = ( vec2( dh( i + s + 3.1 ), dh( i + s + 9.7 ) ) - 0.5 ) * 0.5; o.y -= t * t * 0.18; vec2 d = f - o; float r = 0.06 + 0.13 * fract( h * 31.0 ), k = smoothstep( r, r * 0.35, length( d ) ) * step( 1.0 - uRainy * 0.34, h ) * smoothstep( 1.0, 0.75, t ) * smoothstep( 0.0, 0.05, t ); return -d * k * 0.55; }`; // drops on the lens; needs aspect and uClock
+class Grade extends Effect {
+  constructor(drops) {
+    super('Grade', /* glsl */`uniform float uClock;
+      ${LOOK}
+      void mainImage( const in vec4 inputColor, const in vec2 uv, out vec4 outputColor ) { outputColor = vec4( ujLook( inputColor.rgb, uv, aspect ), inputColor.a ); }
+      ${drops ? `${DROP}
       void mainUv( inout vec2 uv ) { if ( uRainy > 0.01 ) uv = clamp( uv + drop( uv, 9.0, 0.0 ) + drop( uv, 17.0, 40.0 ) * 0.5, 0.001, 0.999 ); }` : ''}`,
     { blendFunction: BlendFunction.SRC, uniforms: new Map([['uExposure', new THREE.Uniform(1)], ['ujToe', TOE], ['uNight', new THREE.Uniform(0)], ['uRainy', new THREE.Uniform(0)], ['uFlat', new THREE.Uniform(0)], ['uDull', new THREE.Uniform(0)], ['uClock', new THREE.Uniform(0)], ['uPush', new THREE.Uniform(0)]]) });
   }
@@ -104,6 +109,7 @@ class Finish extends Effect {
 
 export async function create(ctx) {
   const { renderer, scene, camera, quality, shared } = ctx; installTone();
+  if (quality.finish) return (await import('./post_lite.js')).createLite(ctx, { look: LOOK, safe: SAFE, drops: DROP });
   if (!quality.post) { renderer.toneMapping = THREE.CustomToneMapping; return { enabled: false, resize() {}, render() { renderer.render(scene, camera); } }; }
   renderer.toneMapping = THREE.NoToneMapping;
   const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType, multisampling: 0, stencilBuffer: false });
@@ -114,9 +120,11 @@ export async function create(ctx) {
     composer.blitDepthBuffer = function (t) { return depth.call(this, ms && t === this.inputBuffer ? ms : t); }; }
   const setMsaa = n => { n = Math.min(renderer.capabilities.maxSamples, Math.max(0, n | 0)); if (n === (ms?.samples ?? 0)) return; ms?.depthTexture.dispose(); ms?.dispose(); ms = null; if (n < 2) return; const { width: w, height: h } = composer.inputBuffer; ms = new THREE.WebGLRenderTarget(w, h, { samples: n, type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(w, h, THREE.FloatType) }); ms.texture.name = 'city.msaa'; };
   setMsaa(+(ctx.params?.get('msaa') ?? ctx.settings.msaa ?? quality.msaa ?? 0)); ctx.events?.on?.('settings', e => { if (e?.key === 'msaa') setMsaa(+(e.msaa ?? quality.msaa ?? 0)); });
+  // medium: the centre has its sky visibility baked into the light (ambient.js), the region around it has nothing. There a cheap half-size AO stands in. It fades in over the first 40 m outside, and nothing of it runs in the centre
+  const outer = quality.aoOuter ? { value: new THREE.Matrix4() } : null, M = ctx.city.meta;
   let ao = null;
-  if (quality.ao) {
-    ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight); ao.setQualityMode(quality.name === 'ultra' ? 'High' : 'Medium');
+  if (quality.ao || outer) {
+    ao = new N8AOPostPass(scene, camera, innerWidth, innerHeight); ao.setQualityMode(quality.name === 'ultra' ? 'High' : outer ? 'Performance' : 'Medium');
     Object.assign(ao.configuration, { aoRadius: 1.18, distanceFalloff: 0.78, intensity: 3.65, halfRes: quality.name !== 'ultra', depthAwareUpsampling: true, gammaCorrection: false, transparencyAware: false }); ao.configuration.color = new THREE.Color(0.01, 0.012, 0.02); composer.addPass(ao); // the first reader of the city picture cleans it: this pass, or Guard where there is no AO
     { const draw = ao.render, copy = ao.copyQuad.render, none = () => {}; // the buffer of its own stays without memory as long as nobody draws into it
       ao.render = function (r, input, output, ...rest) { if (!this.userData.direct || this.renderToScreen) return draw.call(this, r, input, output, ...rest); const own = this.outputTargetInternal; this.outputTargetInternal = output; this.copyQuad.render = none; try { return draw.call(this, r, input, output, ...rest); } finally { this.outputTargetInternal = own; this.copyQuad.render = copy; } }; }
@@ -125,9 +133,9 @@ export async function create(ctx) {
       const rd = 'vec4 sceneTexel = texture2D(sceneDiffuse, vUv);'; if (m.fragmentShader?.includes(rd)) { m.fragmentShader = SAFE + '\n' + m.fragmentShader.replace(rd, 'vec4 sceneTexel = texelFetch(sceneDiffuse, ivec2(gl_FragCoord.xy), 0); sceneTexel.rgb = ujSafe(sceneTexel.rgb);'); m.needsUpdate = true; } else console.error('post: the AO shader has changed, no net for bad pixels');
       const nine = 'for(int x = -1; x <= 1; x++) {', cell = 'ivec2 p = clamp(base + ivec2(x, y), ivec2(0), halfSize - 1);', rows = 'for(int y = -1; y <= 1; y++) {'; // the 4 cells whose centres lie around this pixel
       if ([nine, rows, cell].every(t => m.fragmentShader?.split(t).length === 2)) { m.fragmentShader = m.fragmentShader.replace(nine, `\n#ifdef UJ_FOUR\nivec2 ujOdd = ivec2(vUv * resolution) & 1;\nfor(int x = 0; x < 2; x++) {\n#else\n${nine}\n#endif\n`).replace(rows, `\n#ifdef UJ_FOUR\nfor(int y = 0; y < 2; y++) {\n#else\n${rows}\n#endif\n`).replace(cell, `\n#ifdef UJ_FOUR\nivec2 p = clamp(base + ivec2(x, y) + ujOdd - 1, ivec2(0), halfSize - 1);\n#else\n${cell}\n#endif\n`); if (AO_FOUR) m.defines = { ...m.defines, UJ_FOUR: 1 }; m.needsUpdate = true; } else if (AO_FOUR) console.error('post: the last AO step has changed, it stays with nine cells');
-      const a = 'finalAo = mix(finalAo, 1.0, fogFactor);'; if (!m.fragmentShader?.includes(a)) return; m.uniforms.ujEx = ao.userData.uEx; m.fragmentShader = 'uniform float ujEx;\n' + m.fragmentShader.replace(a, `${a} finalAo = mix(finalAo, 1.0, 0.32 * smoothstep(0.16, 0.6, dot(sceneTexel.rgb, vec3(0.2126, 0.7152, 0.0722)) * ujEx));`); m.needsUpdate = true; } };
+      const a = 'finalAo = mix(finalAo, 1.0, fogFactor);'; if (!m.fragmentShader?.includes(a)) return; m.uniforms.ujEx = ao.userData.uEx; m.fragmentShader = 'uniform float ujEx;\n' + m.fragmentShader.replace(a, `${a} finalAo = mix(finalAo, 1.0, 0.32 * smoothstep(0.16, 0.6, dot(sceneTexel.rgb, vec3(0.2126, 0.7152, 0.0722)) * ujEx));${outer ? ` { vec2 ujG = abs((ujCam * vec4(getWorldPos(depth, vUv), 1.0)).xz - vec2(${((M.x0 + M.x1) / 2).toFixed(1)}, ${((M.z0 + M.z1) / 2).toFixed(1)})) - vec2(${((M.x1 - M.x0) / 2).toFixed(1)}, ${((M.z1 - M.z0) / 2).toFixed(1)}); finalAo = mix(1.0, finalAo, smoothstep(0.0, 40.0, max(ujG.x, ujG.y))); }` : ''}`); if (outer) { m.uniforms.ujCam = outer; m.fragmentShader = 'uniform mat4 ujCam;\n' + m.fragmentShader; } m.needsUpdate = true; } };
   }
-  if (!ao) composer.addPass(new EffectPass(camera, new Guard()));
+  const guard = !ao || outer ? new EffectPass(camera, new Guard()) : null; if (guard) composer.addPass(guard);
   const wake = new Wake(renderer, quality.name === 'medium' ? 256 : 512), wet = new WetMirror(ctx.mods.environment, { medium: 20, high: 32, ultra: 48 }[quality.name] ?? 24, wake.S), wetPass = new EffectPass(camera, wet); wetPass.enabled = false; composer.addPass(wetPass);
   const sense = speedSense(ctx), blur = new MotionBlur({ medium: 8, high: 12, ultra: 18 }[quality.name] ?? 10), blurPass = new EffectPass(camera, blur); blurPass.enabled = false; composer.addPass(blurPass);
   const grade = new Grade(quality.name !== 'low'), bloom = quality.bloom ? new BloomEffect({ mipmapBlur: true, luminanceThreshold: 1.15, luminanceSmoothing: 0.35, intensity: 0.55, radius: 0.72, levels: 7, blendFunction: BlendFunction.ADD }) : null;
@@ -164,7 +172,8 @@ export async function create(ctx) {
       if (nearWas !== camera.near) { nearWas = camera.near; for (const p of composer.passes) if (p instanceof EffectPass) p.mainCamera = camera; } // depth-reading effects keep a copy of the near plane, and every view has its own
       const env = ctx.mods.environment, mode = ctx.mods.cameras?.mode, v = ctx.mods.vehicle?.state, outside = mode === 'chase' || mode === 'far';
       if (quality.ao) exhaust(ctx.mods.car, v, outside);
-      if (ao) { ao.userData.patch(); ao.userData.uEx.value = renderer.toneMappingExposure; }
+      if (outer) { const p = camera.position, R = ctx.ground.region; ao.enabled = this.prime || !!R && [-60, 0, 60].some(d => R.outside(p.x + d, p.z) || R.outside(p.x, p.z + d)); guard.enabled = this.prime || !ao.enabled; outer.value.copy(camera.matrixWorld); }
+      if (ao?.enabled) { ao.userData.patch(); ao.userData.uEx.value = renderer.toneMappingExposure; }
       G.get('uExposure').value = renderer.toneMappingExposure; G.get('uNight').value = shared.uNight.value; G.get('uClock').value = F.get('uClock').value = (G.get('uClock').value + dt) % 600; F.get('uGrain').value = ctx.settings.grain === false ? 0 : 0.011 + 0.012 * shared.uNight.value; F.get('uSharp').value = 0.55 - 0.3 * shared.uNight.value; F.get('uFringe').value = mode === 'photo' ? 0.007 : 0; G.get('uDull').value = env ? THREE.MathUtils.smoothstep(env.ambient.u.ujShape.value.x, 0.3, 0.8) : 0; G.get('uFlat').value = env ? 1 - Math.min(1, env.sun.intensity / 1.5 + shared.uNight.value) : 0;
       G.get('uRainy').value += ((outside ? shared.uRain.value : 0) - G.get('uRainy').value) * Math.min(1, dt * 2);
       if (bloom) {

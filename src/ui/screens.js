@@ -5,6 +5,7 @@ import { esc, glyph } from './hud.js';
 import { BOARDS, stars, disc } from './boards.js';
 import { PHOTOS } from '../game/photo.js';
 import { ARCADE } from './arcade_screens.js';
+import { CROWD } from './crowd_screens.js';
 import { name, GRIP } from './arcade_hud.js';
 const get = (o, p) => p.split('.').reduce((a, k) => a?.[k], o), put = (o, p, v) => { const k = p.split('.'), l = k.pop(); let a = o; for (const q of k) a = typeof a[q] === 'object' && a[q] ? a[q] : (a[q] = {}); a[l] = v; };
 /** a button of the painted look; its label is finished markup */
@@ -12,7 +13,7 @@ const pbtn = (a, html, cls, extra = '') => `<button type="button" data-f data-a=
 const btn = (a, label, cls = '', extra = '') => `<button type="button" data-f data-a="${a}" class="a-btn ${cls}" ${extra}>${esc(label)}</button>`;
 
 const CAR = SPEC.DRIVE;
-const DRIVE = /^(continue|free|job|lesson|trial|offer|cp|retry|first|drive|roam|rerun|again)$/; // these start a drive, which can take most of a second
+const DRIVE = /^(continue|free|job|lesson|trial|offer|cp|retry|first|drive|roam|crowd|rerun|again)$/; // these start a drive, which can take most of a second
 
 import { ONLINE } from './online_screens.js';
 import { MENU } from './menu.js';
@@ -20,7 +21,9 @@ import { DUEL } from './duel.js';
 import { CHALLENGE } from './challenge.js';
 import { settings, SET_TABS } from './paint_screens.js';
 import { Edges } from './edges.js';
-import { RUN } from '../core/device.js';
+import { PHONE, RUN } from '../core/device.js';
+import { findMapPose } from '../vehicle/phys/respawn.js';
+import './map_move.css';
 export class Screens {
   constructor(ui) { this.ui = ui; this.ctx = ui.ctx; this.name = null; this.stack = []; this.el = null; this.pad = []; this.rep = 0; this.keys = new Set(); this.sel = {}; this.edges = new Edges(); this._input(); }
   get game() { return this.ctx.mods.game; } get arc() { return this.ui.arc; }
@@ -63,7 +66,12 @@ export class Screens {
       if (!this.name && e.repeat && e.code === this.eat) { e.stopImmediatePropagation(); e.preventDefault(); return; } // the key that closed a screen (R, Enter) is not a driving key until it is let go
       if (this.name && e.timeStamp >= this.since && this._field(e)) return; if (!this.name || e.ctrlKey || e.metaKey || e.altKey) return; e.stopImmediatePropagation(); const c = e.code; if (/^F\d/.test(c)) return; e.preventDefault(); if (e.timeStamp < this.since) return; /* pressed before this page was there: a busy browser hands presses over late */ this.eat = c; if (!e.repeat && this._keyArcade(c)) return; if (this.name === 'photo') { if (/^Key[WASDQE]$/.test(c)) { this.keys.add(c); return; } if (c === 'KeyH') return this.act('hide'); if (c === 'KeyO') return this.back(); }
       if (this.name === 'settings' && /^Key[QE]$/.test(c) && !e.repeat) return this._setTab(null, c === 'KeyQ' ? -1 : 1); if (this.name === 'map' && c === 'KeyM') return this.back(); if (this.name === 'map' && /^(Key[WASD]|Equal|Minus|NumpadAdd|NumpadSubtract)$/.test(c)) { this.keys.add(c); this.mapPad = true; return; } if (this.name === 'pause' && c === 'KeyP' && !e.repeat) return this.act('go:report');
-      if (c === 'Tab') { const l = [...this.el.querySelectorAll('[data-f]')].filter(e => e.getClientRects().length), i = l.indexOf(this.cur); return this.focus(l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]); } if (K[c] && !(e.repeat && (K[c] === 'ok' || K[c] === 'back'))) this._nav(K[c]);
+      if (this.name === 'map' && !e.repeat) {
+        if (c === 'KeyT') return this._moveMode();
+        if (c === 'KeyF') return this._flipSpawn();
+        if (c === 'Home') return this._mapWide();
+      }
+      if (c === 'Tab') { const l = [...this.el.querySelectorAll('[data-f]')].filter(e => e.getClientRects().length), i = l.indexOf(this.cur); if (this.name === 'map') this.mapPad = false; return this.focus(l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]); } if (K[c] && !(e.repeat && (K[c] === 'ok' || K[c] === 'back'))) this._nav(K[c]);
     }, true);
     addEventListener('keyup', e => { this.keys.delete(e.code); if (e.code === this.eat) this.eat = null; }, true);
     const root = this.ui.root; root.addEventListener('click', e => { const f = e.target.closest?.('[data-f]'); if (!f || !this.name || !this.el.contains(f) || e.timeStamp < this.since) return; if (f.dataset.set || f.dataset.look) return; this._click(f, f.dataset.sel || f.dataset.opp ? false : true); });
@@ -73,7 +81,14 @@ export class Screens {
   }
   _pressed() { const o = []; for (const p of navigator.getGamepads?.() ?? []) if (p?.connected) { p.buttons.forEach((b, i) => { if (b.value > 0.5) o[i] = true; }); const [x, y] = p.axes; if (x < -0.6) o[14] = true; if (x > 0.6) o[15] = true; if (y < -0.6) o[12] = true; if (y > 0.6) o[13] = true; break; } return o; }
   update(dt) {
-    if (!this.name) return; const now = this._pressed(), M = { 0: 'ok', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right' }; this.rep -= dt; let held = false; if (this.name === 'settings') { const d = now[5] && !this.pad[5] ? 1 : now[4] && !this.pad[4] ? -1 : 0; if (d) { this._setTab(null, d); this.pad = now; return; } } if (this._padArcade(now)) { this.pad = now; return; }
+    if (!this.name) return;
+    const now = this._pressed();
+    if (this.name === 'map') {
+      if (now[2] && !this.pad[2]) this._moveMode();
+      if (now[3] && !this.pad[3]) this._flipSpawn();
+      if (now[4] && !this.pad[4]) this._mapWide();
+    }
+    const M = { 0: 'ok', 1: 'back', 12: 'up', 13: 'down', 14: 'left', 15: 'right' }; this.rep -= dt; let held = false; if (this.name === 'settings') { const d = now[5] && !this.pad[5] ? 1 : now[4] && !this.pad[4] ? -1 : 0; if (d) { this._setTab(null, d); this.pad = now; return; } } if (this._padArcade(now)) { this.pad = now; return; }
     for (const i in M) { if (!now[i]) continue; const dir = i > 5; if (!this.pad[i]) { this._nav(M[i]); this.rep = 0.4; if (!this.name) break; } else if (dir) { held = true; if (this.rep <= 0) { this._nav(M[i]); this.rep = 0.11; } } } if (now[9] && !this.pad[9] && ['pause', 'map', 'photo'].includes(this.name)) this.back(); void held; this.pad = now; this[`_${this.name}_tick`]?.(dt); this.edges.update();
   }
 
@@ -84,14 +99,14 @@ export class Screens {
   /** a button or key of the player: a drive starts one picture later, so the button is seen as pressed first. Leaving the screen in between cancels it */
   press(a) {
     const [n, x] = (a ?? '').split(':'); if (!DRIVE.test(n) || this.ui.early || this._shut(n, x)) return this.act(a); if (this.due) return; const at = this.name, me = this.due = {}; this.wanted = a; this._mark();
-    const go = () => { if (this.due !== me) return; this.due = null; if (this.wanted === a) this.wanted = null; if (this.name === at) this.act(a); if (this.name) this._mark(); }; if (/^(first|drive|roam)$/.test(n)) { const d = this.ui.def(n === 'first' ? 'r01' : x); return this.ui.wipe.run(go, name(d?.name) || t('a.roam'), d?.id); } requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 250); // no pictures come in a hidden tab
+    const go = () => { if (this.due !== me) return; this.due = null; if (this.wanted === a) this.wanted = null; if (this.name === at) this.act(a); if (this.name) this._mark(); }; if (/^(first|drive|roam)$/.test(n) || n === 'crowd' && at === 'main') { const d = this.ui.def(n === 'first' ? 'r01' : x); return this.ui.wipe.run(go, name(d?.name) || t(n === 'crowd' ? 'crowd.t' : 'a.roam'), d?.id); } requestAnimationFrame(() => setTimeout(go)); setTimeout(go, 250); // no pictures come in a hidden tab
   }
   act(a) {
     if (!a) return; const [n, x] = a.split(':');
-    if (this.ui.early && (/^(continue|free|job|lesson|trial|offer|cp|retry|first|drive|roam|google|sv|photo|replay|rerun|again)$/.test(n) || a === 'go:garage' || a === 'go:photo' || a === 'go:report' || a === 'go:map')) { // needs the city: main.js keeps it and starts it by itself; the button answers at once
+    if (this.ui.early && (/^(continue|free|job|lesson|trial|offer|cp|retry|first|drive|roam|crowd|google|sv|photo|replay|rerun|again)$/.test(n) || a === 'go:garage' || a === 'go:photo' || a === 'go:report' || a === 'go:map')) { // needs the city: main.js keeps it and starts it by itself; the button answers at once
       if (this._shut(n, x)) return n === 'drive' ? this._actArcade(n, x) : this.cur?.classList.add('nope');
-      this.wanted = a; this._mark(); this.ctx.want(() => { this.wanted = null; this.act(a); }, a === 'go:garage' ? ['Garaža se otvara čim grad bude gotov', 'The garage opens as soon as the city is there'] : n === 'continue' ? undefined : this.el?.querySelector(`[data-a="${a}"] b`)?.textContent); /* the name stands in the text that waits for the city */ if (/^(first|drive|roam|free)$/.test(n)) this.open('brief', n === 'first' ? 'r01' : x, true); return; }
-    if (this._actOnline(n, x) || this._actChallenge(n) || this._actArcade(n, x)) return; const g = this.game, P = () => { this.close(); };
+      this.wanted = a; this._mark(); this.ctx.want(() => { this.wanted = null; this.act(a); }, a === 'go:garage' ? ['Garaža se otvara čim grad bude gotov', 'The garage opens as soon as the city is there'] : n === 'continue' ? undefined : this.el?.querySelector(`[data-a="${a}"] b`)?.textContent); /* the name stands in the text that waits for the city */ if (/^(first|drive|roam|crowd|free)$/.test(n)) this.open('brief', n === 'first' ? 'r01' : x, true); return; }
+    if (this._actCrowd(n) || this._actOnline(n, x) || this._actChallenge(n) || this._actArcade(n, x)) return; const g = this.game, P = () => { this.close(); };
     switch (n) {
       case 'settab': return this._setTab(x); case 'setmore': return this._setMoreRows();
       case 'go': return this.open(x, undefined, true); case 'back': return this.back(); case 'resume': if (!g?.mode) return this.open('main'); return P();
@@ -99,8 +114,12 @@ export class Screens {
       case 'job': if (g && !g.career.open(g.jobs.find(j => j.id === x))) return this.cur?.classList.add('nope'); if (x === 'proba' ? g?.startIntro() : g?.startJob(x)) P(); return; case 'lesson': if (g?.startLesson(x)) P(); return; case 'trial': if (g?.startTrial(x)) P(); return; case 'retry': g?.retry(); return P(); case 'cp': g?.resume(); return P(); case 'offer': if (g?.startOffer(+x)) P(); return; case 'skipoffer': { const s = g?.career.shiftDone({ ok: false }, { id: g.last.def.id, fines: this.arg?.fines ?? 0, terms: g.last.terms }); return s && s.i < 4 ? this._mount('shift') : this.act('endshift'); }
       case 'endshift': { const r = g?.career.endShift(); if (!r) return this.act('resume'); if (!r.log.length) return g.mode ? this.act('resume') : this.open('main'); return this._mount('settle', r); } case 'buy': if (g?.career.buyUpgrade(x)) this.ctx.events.emit('ui', { name: 'buy' }); else this.ctx.events.emit('toast', { text: t(g?.career.cost(x) === null ? 'up.max' : 'toast.nomoney'), kind: 'warn' }); return this._garageKeep(); case 'cheat': return this._cheatTry(); case 'fix': g?.repair(); return this._garageKeep(); case 'shoot': return this._shoot(); case 'road': P(); this.ctx.events.emit('action', { name: 'reset' }); return; case 'lang': this.ctx.settings.lang = x; setLang(x); this.ui.saveSettings('lang'); return this.refresh(); case 'abort': g?.abort(); return P(); case 'again': g?.newCareer(); return P();
       case 'ch': return this._chAct?.(x); /* the arrival page of a link (menu.js) */
-      case 'main': g?.quit(); return this.open('main'); case 'repair': if (g?.repair()) this.refresh(); return; case 'sv': return this.ui.streetView(); case 'photo': return this.open('photo', undefined, true);
+      case 'main': this.ui.crowd?.leave(true); g?.quit(); return this.open('main'); case 'repair': if (g?.repair()) this.refresh(); return; case 'sv': return this.ui.streetView(); case 'photo': return this.open('photo', undefined, true);
       case 'google': this.ctx.mods.google?.toggle?.(); return P(); case 'reload': { const u = new URL(location.href); if (this.drove && u.searchParams.has('drive')) { u.searchParams.delete('drive'); return location.replace(u.href); } /* chosen here: the address no longer says otherwise */ return location.reload(); } case 'list': return this._mount({ jobs: 'jobs', school: 'school', trial: 'trial', shift: 'shift' }[x] ?? 'jobs');
+      case 'movecar': return this._moveMode();
+      case 'flipcar': return this._flipSpawn();
+      case 'wide': return this._mapWide();
+      case 'placecar': if (this.moving && this.game?.moveCar(this.spawn?.pose)) this.close(); return;
       case 'cleardest': g?.setGPS(null); return; case 'me': return this._mapMe(); case 'save': return this.ui.savePhoto(); case 'hide': return this.el.classList.toggle('bare');
     }
   }
@@ -115,7 +134,7 @@ export class Screens {
   /** pause of free drive or of a task: the way on and the places to go as rows, the rest in two columns */
   _pause() {
     if (this.arc?.session) return this._arcpause(); const g = this.game, w = g?.rules.info?.edge.name, m = g?.mission, h = m ? t(`${m.def.ns}.${m.id}.t`) : w || t('mode.free'), row = (a, k, right = '', x = '') => pbtn(a, `<b class="st">${esc(t(k))}</b>${right}`, 'p-row', x), key = (a, b) => { const k = this._key(a, b); return k ? `<em>${k}</em>` : ''; }, sum = k => `<em class="st">${this._sum(k)}<small>/${this._of(k)}</small></em>`, more = a => pbtn(a[0], esc(t(a[1])), 'p-btn');
-    const rows = [row('resume', 'pause.resume', key('Esc', 'Menu'), 'data-first'), ...(m ? [row('retry', 'retry'), row('abort', 'pause.abort')] : this.ui.arcadeOn ? [row('go:races', 'a.races', sum('race')), row('go:drifts', 'a.drifts', sum('drift'))] : []), row('go:map', 'pause.map'), ...(m ? [] : [row('go:garage', 'menu.garage')]), row('go:report', 'pause.report', key('P', '')), row('photo', 'pause.photo', key('O', ''))];
+    const rows = [row('resume', 'pause.resume', key('Esc', 'Menu'), 'data-first'), ...(m ? [row('retry', 'retry'), row('abort', 'pause.abort')] : this.ui.arcadeOn ? [row('go:races', 'a.races', sum('race')), row('go:drifts', 'a.drifts', sum('drift'))] : []), row('go:map', 'pause.map'), ...(!m && this.ui.crowd?.next ? [pbtn(this.game.racing ? 'uncrowd' : 'crowd', `<b class="st">${esc(this.game.racing ? t('crowd.quit') : t('crowd.t'))}</b>${this.game.racing ? '' : `<em>${esc(this.ui.crowd.wish ? t('crowd.leave') : t('crowd.join'))}</em>`}`, 'p-row')] : []), ...(m ? [] : [row('go:garage', 'menu.garage')]), row('go:report', 'pause.report', key('P', '')), row('photo', 'pause.photo', key('O', ''))];
     const rest = [...(m ? [] : [['go:shift', 'mode.shift'], ['go:jobs', 'mode.jobs'], ['go:school', 'mode.school'], ['go:trial', 'mode.trial'], ['go:album', 'menu.album']]), ['go:settings', 'menu.settings'], ['go:controls', 'menu.controls'], ['road', 'ctl.reset'], ['sv', 'pause.sv'], ...(this.ctx.mods.google?.available ? [['google', 'pause.google']] : [])];
     return `<div class="p-panel p-pause"><header class="p-head"><small class="st">${esc(t('pause.t'))}${m || !w ? '' : `, ${esc(t('mode.free'))}`}</small><h2 class="st ${h.length > 22 ? 'xs' : h.length > 14 ? 'sm' : ''}">${esc(h)}</h2></header><div class="p-body"><nav class="p-rows">${rows.join('')}${row('main', 'pause.menu')}</nav><nav class="p-small">${rest.map(more).join('')}</nav></div><footer class="p-foot"><p class="attrib">© OpenStreetMap contributors</p></footer></div>`;
   }
@@ -145,7 +164,7 @@ export class Screens {
   _credits() { return this._sheet(t('menu.credits'), `<dl class="cred">${['map', 'dem', 'tex', 'lib', 'old', 'net'].map(k => `<div><dt>${esc(t(`cr.${k}`))}</dt><dd>${esc(t(`cr.${k}.d`))}</dd></div>`).join('')}</dl><p class="lead">${esc(t('cr.note'))}</p><p class="hint">${esc(t('cr.release', { n: this.ui.release ?? 'dev' }))}</p>`, '', 'narrow'); }
   _controls() {
     if (byThumb()) return this._sheet(t('menu.controls'), `<table><tbody>${['steer', 'gas', 'brake', 'hand', 'again', 'more', 'look', 'map'].map(k => `<tr><td>${esc(t(`tc.${k}`))}</td><td>${esc(t(`tc.${k}.d`))}</td></tr>`).join('')}</tbody></table>`);
-    const free = this.ctx.settings.handling !== 'classic', R = [['drive', 'key.arrows', 'key.sticks'], ['rev', 'key.hold', 'LT'], ['hand', 'key.space', 'A'], ...(free && CAR !== 'real' ? [['a.boost', 'key.shift', 'X']] : []), ['gears', 'key.dotcomma', 'RB, LB'], ['gears2', 'Page Up, Page Down', ''], ['cam', 'C', 'Y'], ['back', 'B', 'R3'], ['lights', 'L', 'key.dpadu'], ['ind', 'Q, E', 'key.dpadlr'], ['haz', 'X', ''], ['wip', 'T', 'key.dpadd'], ['horn', 'H', free && CAR !== 'real' ? '' : 'X'], ['radio', 'N', ''], ['use', 'F', 'B'], ['answer', '1, 2', 'LB, RB'], ['reset', 'R', 'key.l3'], ['map', 'M', 'View'], ['report', 'P', ''], ['photo', 'O', ''], ['sv', 'V', ''], ...(this.ctx.mods.google?.available ? [['google', 'G', '']] : []), ['pause', 'Esc', 'Menu']], k = s => s.startsWith('key.') ? t(s) : s;
+    const free = this.ctx.settings.handling !== 'classic', R = [['drive', 'key.arrows', 'key.sticks'], ['rev', 'key.hold', 'LT'], ['hand', 'key.space', 'A'], ...(free && CAR !== 'real' ? [['a.boost', 'key.shift', 'X']] : []), ['gears', 'key.dotcomma', 'RB, LB'], ['gears2', 'Page Up, Page Down', ''], ['cam', 'C', 'Y'], ['back', 'B', 'R3'], ['lights', 'L', 'key.dpadu'], ['ind', 'Q, E', 'key.dpadlr'], ['haz', 'X', ''], ['wip', 'T', 'key.dpadd'], ['horn', 'H', free && CAR !== 'real' ? '' : 'X'], ['radio', 'N', ''], ['crowd', 'J', ''], ['use', 'F', 'B'], ['answer', '1, 2', 'LB, RB'], ['reset', 'R', 'key.l3'], ['map', 'M', 'View'], ['report', 'P', ''], ['photo', 'O', ''], ['sv', 'V', ''], ...(this.ctx.mods.google?.available ? [['google', 'G', '']] : []), ['pause', 'Esc', 'Menu']], k = s => s.startsWith('key.') ? t(s) : s;
     const part = (h, L) => `${h ? `<tr class="sect"><th colspan="3" class="st">${esc(t(h))}</th></tr>` : ''}${L.map(([a, b, c]) => `<tr><td>${esc(t(`ctl.${a}`))}</td><td>${b ? k(b).split(', ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ') : ''}</td><td>${c ? k(c).split(', ').map(x => `<kbd>${esc(x)}</kbd>`).join(' ') : ''}</td></tr>`).join('')}`;
     return this._sheet(t('menu.controls'), `${CAR !== 'real' && free || !(GRIP && CAR === 'real') && this.ui.arcadeOn ? `<p class="hint">${esc(t('ctl.sticky'))}</p>` : ''}<table><thead><tr><th></th><th>${esc(t('ctl.key'))}</th><th>${esc(t('ctl.pad'))}</th></tr></thead><tbody>${this.ui.arcadeOn ? part('ctl.a.t', [['drive', 'key.arrows', 'key.sticks'], ['a.hand', 'key.space', 'A'], ...(CAR !== 'real' ? [['a.boost', 'key.shift', 'X']] : GRIP ? [] : [['a.boostd', 'key.shift', 'X']]), ['a.back', 'key.rtap', 'key.viewtap'], ['a.again', 'key.rhold', 'key.viewhold'], ['cam', 'C', 'Y'], ['back', 'B', 'R3'], ['report', 'P', ''], ['pause', 'Esc', 'Menu']]) : ''}${this.ui.arcadeOn && has('ctl.s.t') ? part('ctl.s.t', GRIP && CAR === 'real' ? [['g.start', 'key.space', 'A'], ['g.hold', 'W', 'RT'], ['g.steer', 'A, D', 'LS']] : [['s.hold', 'W, S', 'RT, LT'], ['s.tap', 'A, D', 'LS'], ['s.swing', 'A, D', 'LS'], ['s.let', '', '']]) : ''}${part(this.ui.arcadeOn ? 'ctl.b.t' : '', R)}</tbody></table>`);
   }
@@ -154,18 +173,20 @@ export class Screens {
   _defs() {
     const real = this._drive() === 'real';
     const env = this.ctx.mods.environment, W = this.ui.wish, wish = (k, f, v) => { if (this.ui.early) W[k] = v; env?.[f]?.(v); }, pct = v => `${Math.round(v * 100)} %`; return {
-      quality: { o: ['low', 'medium', 'high', 'ultra'], l: v => (RUN.auto && v === RUN.name && !this.ctx.settings.quality ? `${t('q.auto')}: ` : '') + t(`q.${v}`), d: this.ctx.quality.name ?? 'high' }, dynamicRes: { o: [true, false], d: true }, msaa: { o: [0, 2], l: v => v ? `${v}x` : t('off'), d: this.ctx.quality.msaa ?? 0, no: this.ctx.quality.post === false }, fov: { r: [50, 95, 1], l: v => `${v}°`, d: 62 }, gearbox: { o: ['auto', 'manual'], l: v => t(`gb.${v}`), d: 'auto' }, assists: { o: [true, false], d: true, ...(real && !this._on('assists') ? { h: 'assists.rd' } : {}) }, lineHelp: { o: [0, 0.3, 1], l: v => t(`lh.${v <= 0 ? 0 : v < 0.65 ? 1 : 3}`), d: 0 }, driftHelp: { o: [0, 0.5, 1], l: v => t(`dh.${v <= 0 ? 0 : v < 0.75 ? 1 : 2}`), d: 1 }, rules: { o: ['full', 'soft', 'off'], l: v => t(`ru.${v}`), d: 'off' }, rumble: { o: [true, false], d: true },
+      quality: { o: PHONE ? ['low', 'phone', 'medium', 'high', 'ultra'] /* 'phone' is no level of its own: core/device.js takes it for 'automatic' */ : ['low', 'medium', 'high', 'ultra'], l: v => (!PHONE && RUN.auto && v === RUN.name && !this.ctx.settings.quality ? `${t('q.auto')}: ` : '') + t(`q.${v}`), d: this._level() }, dynamicRes: { o: [true, false], d: true }, msaa: { o: [0, 2], l: v => v ? `${v}x` : t('off'), d: this.ctx.quality.msaa ?? 0, no: this.ctx.quality.post === false }, fov: { r: [50, 95, 1], l: v => `${v}°`, d: 62 }, gearbox: { o: ['auto', 'manual'], l: v => t(`gb.${v}`), d: 'auto' }, assists: { o: [true, false], d: true, ...(real && !this._on('assists') ? { h: 'assists.rd' } : {}) }, lineHelp: { o: [0, 0.3, 1], l: v => t(`lh.${v <= 0 ? 0 : v < 0.65 ? 1 : 3}`), d: 0 }, driftHelp: { o: [0, 0.5, 1], l: v => t(`dh.${v <= 0 ? 0 : v < 0.75 ? 1 : 2}`), d: 1 }, rules: { o: ['full', 'soft', 'off'], l: v => t(`ru.${v}`), d: 'off' }, rumble: { o: [true, false], d: true },
       'volume.master': { r: [0, 1, 0.05], l: pct, d: 0.85, k: 'master' }, 'volume.engine': { r: [0, 1, 0.05], l: pct, d: 0.85, k: 'engine' }, 'volume.world': { r: [0, 1, 0.05], l: pct, d: 0.85, k: 'worldvol' }, 'volume.ui': { r: [0, 1, 0.05], l: pct, d: 0.7, k: 'uivol' }, 'volume.music': { r: [0, 1, 0.05], l: pct, d: 0.6, k: 'music' }, radio: { o: [0, 1, 2, 3], l: v => this.ui.station(v), d: 0 },
       time: { r: [0, 23.75, 0.25], l: hour, live: true, get: () => W.time ?? env?.time ?? 17, set: v => wish('time', 'setTime', v) }, freezeTime: { o: [true, false], d: false, k: 'freeze' }, weather: { o: ['vedro', 'oblačno', 'kiša', 'lokve', 'bura', 'magla', 'oluja'], l: v => t(`w.${v}`), live: true, get: () => W.weather ?? env?.weather ?? 'vedro', set: v => wish('weather', 'setWeather', v) },
-      units: { o: ['kmh', 'mph'], l: v => t(`un.${v}`), d: 'kmh' }, minimap: { o: [true, false], d: true }, routeline: { o: [true, false], d: true }, hudscale: { r: [0.8, 1.4, 0.05], l: pct, d: 1 }, uiscale: { r: [0.85, 1.35, 0.05], l: pct, d: 1 }, colors: { o: ['std', 'rg', 'by'], l: v => t(`cb.${v}`), d: 'std' }, contrast: { o: [true, false], d: false }, ghost: { o: [true, false], d: true }, gentleBrake: { o: [true, false], d: true }, steerHelp: { r: [0, 1, 0.1], l: v => v ? pct(v) : t('off'), d: 0.4, ...(real ? { k: 'steerHelp.r', h: 'steerHelp.rd' } : {}) }, drive: { o: ['real', 'city', 'old'], l: v => t(`dr.${v}`), h: `drive.${this._car()}${GRIP ? '' : '.v'}`, live: true, get: () => this._car(), set: v => { const s = this.ctx.settings; s.drive = this.drove = v === 'old' ? 'old' : 'real'; s.handling = v === 'city' ? 'classic' : 'arcade'; this.ui.saveSettings('handling'); } }, reducedMotion: { o: [true, false], d: false }, lookSens: { r: [0.3, 2, 0.1], l: pct, d: 1 }, invertLook: { o: [true, false], d: false }, lookIntoTurn: { o: [true, false], d: true }, motionBlur: { r: [0, 1, 0.1], l: v => v ? pct(v) : t('off'), d: 1 }, handling: { o: ['arcade', 'classic'], l: v => t(real && v === 'arcade' ? 'hd.real' : `hd.${v}`), d: 'arcade', ...(real ? { h: 'handling.rd' } : {}) }, arcadeGhosts: { o: ['both', 'mine', 'nevia', 'none'], l: v => t(`gh.${v}`), d: 'both' }, neviaFull: { o: [true, false], d: false }, unlockAll: { o: [true, false], d: false }, lang: { o: ['hr', 'en'], l: v => ({ hr: 'Hrvatski', en: 'English' }[v]), d: 'hr' },
+      units: { o: ['kmh', 'mph'], l: v => t(`un.${v}`), d: 'kmh' }, minimap: { o: [true, false], d: true }, others: { o: [true, false], d: true, h: 'others.d' }, routeline: { o: [true, false], d: true }, hudscale: { r: [0.8, 1.4, 0.05], l: pct, d: 1 }, uiscale: { r: [0.85, 1.35, 0.05], l: pct, d: 1 }, colors: { o: ['std', 'rg', 'by'], l: v => t(`cb.${v}`), d: 'std' }, contrast: { o: [true, false], d: false }, ghost: { o: [true, false], d: true }, gentleBrake: { o: [true, false], d: true }, steerHelp: { r: [0, 1, 0.1], l: v => v ? pct(v) : t('off'), d: 0.4, ...(real ? { k: 'steerHelp.r', h: 'steerHelp.rd' } : {}) }, drive: { o: ['real', 'city', 'old'], l: v => t(`dr.${v}`), h: `drive.${this._car()}${GRIP ? '' : '.v'}`, live: true, get: () => this._car(), set: v => { const s = this.ctx.settings; s.drive = this.drove = v === 'old' ? 'old' : 'real'; s.handling = v === 'city' ? 'classic' : 'arcade'; this.ui.saveSettings('handling'); } }, reducedMotion: { o: [true, false], d: false }, lookSens: { r: [0.3, 2, 0.1], l: pct, d: 1 }, invertLook: { o: [true, false], d: false }, lookIntoTurn: { o: [true, false], d: true }, motionBlur: { r: [0, 1, 0.1], l: v => v ? pct(v) : t('off'), d: 1 }, handling: { o: ['arcade', 'classic'], l: v => t(real && v === 'arcade' ? 'hd.real' : `hd.${v}`), d: 'arcade', ...(real ? { h: 'handling.rd' } : {}) }, arcadeGhosts: { o: ['both', 'mine', 'nevia', 'none'], l: v => t(`gh.${v}`), d: 'both' }, neviaFull: { o: [true, false], d: false }, unlockAll: { o: [true, false], d: false }, lang: { o: ['hr', 'en'], l: v => ({ hr: 'Hrvatski', en: 'English' }[v]), d: 'hr' },
     };
   }
   /** the car chosen for the city and the races: 'real', or 'old' for the arcade car, which saves nothing. An address with ?drive= wins until it is changed here; it is used from the next loading on */
   _drive() { const link = /[?&]drive=(real|old)\b/.exec(location.search)?.[1]; return this.drove ?? link ?? (this.ctx.settings.drive === 'old' ? 'old' : 'real'); }
   /** one choice for both settings: 'real', 'city' = realistic in races and drift, classic in the city, or 'old' */
   _car() { return this._drive() === 'old' ? 'old' : this.ctx.settings.handling === 'classic' ? 'city' : 'real'; }
+  /** the level that runs now, as the settings name it */
+  _level() { return this.ctx.quality.finish ? 'phone' : this.ctx.quality.name ?? 'high'; }
   /** what waits for the next loading, in words, or '' */
-  _wait() { const s = this.ctx.settings, o = []; if (s.quality && s.quality !== this.ctx.quality.name) o.push(t('set.reload.d')); if (this._drive() !== (CAR === 'real' ? 'real' : 'old')) o.push(t('set.reload.drive')); return o.join(' '); }
+  _wait() { const s = this.ctx.settings, o = []; if (s.quality && s.quality !== this._level()) o.push(t('set.reload.d')); if (this._drive() !== (CAR === 'real' ? 'real' : 'old')) o.push(t('set.reload.drive')); return o.join(' '); }
   _on(k) { return get(this.ctx.settings, k) !== false; }
   _val(k) { const d = this._defs()[k]; return d.get ? d.get() : get(this.ctx.settings, k) ?? d.d; }
   _row(k) { const d = this._defs()[k], lab = t(`set.${d.k ?? k}`); return `<div class="set ${d.no ? 'shut' : ''}" ${d.no ? 'aria-disabled="true"' : ''} data-f data-set="${k}" tabindex="-1"><span>${esc(lab)}</span>${d.r ? '<div class="slide"><i></i></div><b class="val"></b>' : '<div class="cyc"><button type="button" tabindex="-1" class="prev" aria-label="-"></button><b class="val"></b><button type="button" tabindex="-1" class="next" aria-label="+"></button></div>'}</div>${d.h || /^(drive|handling|steerHelp|lineHelp|driftHelp|neviaFull)$/.test(k) ? `<p class="hint">${esc(t(`set.${d.h ?? `${k}.d`}`))}</p>` : ''}${d.no ? `<p class="hint">${esc(t(`set.${k}.no`))}</p>` : ''}`; }
@@ -190,20 +211,108 @@ export class Screens {
   _over(r) { const b = r?.reason === 'bank'; return `<div class="a-sheet a-tk"><i class="a-stripes"></i><header class="red"><b class="st">${esc(t(b ? 'over.bank.t' : 'over.t'))}</b></header><div class="in">${b ? '' : `<div class="pips big">${'<i class="on"></i>'.repeat(12)}</div>`}<p class="why ok">${esc(t(b ? 'over.bank.d' : 'over.d'))}</p><p>${esc(t('over.keep'))}</p></div><footer>${btn('again', t('over.again'), 'go st', 'data-first')}${btn('main', t('pause.menu'))}</footer></div>`; }
 
   // ---------------------------------------------------------------- full map
-  _map() { const m = this.game?.mission; return `<canvas class="big"></canvas><div class="mapbar"><i class="a-stripes"></i><h2 class="st">${esc(t('map.t'))}</h2><span>${esc(t(m ? 'map.busy' : 'map.help'))}</span><div>${btn('me', t('map.me'))}${m ? '' : btn('cleardest', t('map.clear'))}${btn('back', t('close'), '', 'data-first')}</div></div><ul class="legend">${['fuel', 'shop', 'lm', 'dest'].map(k => `<li><i class="k-${k}"></i>${esc(t(`map.k.${k}`))}</li>`).join('')}</ul><div class="cross"></div><p class="attrib">© OpenStreetMap contributors</p>`; }
+  _map() {
+    const m = this.game?.mission, move = this.game?.canMoveCar;
+    return `<canvas class="big"></canvas>
+      <div class="mapbar"><i class="a-stripes"></i><h2 class="st">${esc(t('map.t'))}</h2>
+      <span>${esc(t(m ? 'map.busy' : 'map.help'))}</span>
+      <div>${btn('me', t('map.me'))}${m ? '' : btn('cleardest', t('map.clear'))}
+      ${move ? btn('movecar', t('map.move'), 'go', 'aria-pressed="false" aria-keyshortcuts="T"') : ''}
+      ${btn('back', t('close'), '', 'data-first')}</div></div>
+      <ul class="legend">${['fuel', 'shop', 'lm', 'dest'].map(k => `<li><i class="k-${k}"></i>${esc(t(`map.k.${k}`))}</li>`).join('')}</ul>
+      <div class="cross"></div><p class="attrib">© OpenStreetMap contributors</p>
+      ${move ? `<div class="spawn-pin" hidden><i></i></div>
+      <div class="map-move" hidden>
+        <div aria-live="polite"><small></small><strong></strong></div>
+        ${btn('wide', t('map.wide'), '', 'aria-keyshortcuts="Home"')}
+        ${btn('flipcar', t('map.flip'), '', 'aria-keyshortcuts="F"')}
+        ${btn('placecar', t('map.place'), 'go')}
+      </div>` : ''}`;
+  }
+  _moveMode() {
+    if (!this.game?.canMoveCar) return;
+    this.moving = !this.moving;
+    this.spawn = null;
+    this.mapPad = this.moving;
+    const b = this.el.querySelector('[data-a="movecar"]');
+    b.textContent = t(this.moving ? 'map.cancel' : 'map.move');
+    b.setAttribute('aria-pressed', String(this.moving));
+    this.el.querySelector('.mapbar span').textContent = t(this.moving ? 'map.pick' : 'map.help');
+    this.el.querySelector('.map-move').hidden = !this.moving;
+    this.el.querySelector('.legend').hidden = this.moving;
+    this.el.querySelector('.cross').classList.toggle('on', this.mapPad);
+    this.focus(b, true);
+    this._spawnPreview();
+  }
+  _mapWide() {
+    const m = this.ctx.mods.expansion?.map.bounds ?? this.ui.map.m;
+    this.view.x = (m.x0 + m.x1) / 2;
+    this.view.z = (m.z0 + m.z1) / 2;
+    const h = innerHeight - this.el.querySelector('.mapbar').offsetHeight - (this.el.querySelector('.map-move')?.offsetHeight || 0);
+    this.view.px = Math.max(.001, .91 * Math.min(innerWidth / (m.x1 - m.x0), h / (m.z1 - m.z0)));
+    this._mapDraw();
+  }
+  _pickRoad(p) {
+    if (!this.moving) { this.game?.setGPS?.(p); this._mapDraw(); return; }
+    this.spawn = findMapPose(this.ctx, p.x, p.z, this.game.v.heading, Math.min(60, Math.max(9, 15 / this.view.px)));
+    this.mapPad = !this.spawn;
+    this.el.querySelector('.cross').classList.toggle('on', this.mapPad);
+    this._spawnPreview(!this.spawn);
+    if (this.spawn) this.focus(this.el.querySelector('[data-a="placecar"]'), true);
+  }
+  _flipSpawn() {
+    if (!this.spawn?.reverse) return;
+    const s = this.spawn;
+    [s.pose, s.reverse] = [s.reverse, s.pose];
+    this._spawnPreview();
+    this.focus(this.el.querySelector('[data-a="placecar"]'), true);
+  }
+  _spawnPreview(miss = false) {
+    const bar = this.el.querySelector('.map-move'), s = this.spawn;
+    bar.querySelector('[data-a="placecar"]').hidden = !s;
+    bar.querySelector('[data-a="flipcar"]').hidden = !s?.reverse;
+    bar.querySelector('small').textContent = s ? Math.round(s.pose.heading) % 360 + '° · ' + (s.reverse ? t('map.both') : t('map.fixed')) : t('map.move');
+    bar.querySelector('strong').textContent = s ? (s.name || t('hud.unnamed')) : t(miss ? 'map.unsafe' : 'map.choose');
+    this._spawnPin();
+  }
+  _spawnPin() {
+    const pin = this.el.querySelector('.spawn-pin');
+    if (!pin) return;
+    const p = this.spawn?.pose, v = this.view;
+    pin.hidden = !p;
+    if (p) {
+      pin.style.left = innerWidth / 2 + (p.x - v.x) * v.px + 'px';
+      pin.style.top = innerHeight / 2 + (p.z - v.z) * v.px + 'px';
+      pin.style.transform = 'translate(-50%, -50%) rotate(' + p.heading + 'deg)';
+    }
+  }
+  _map_off() { this.spawn = null; this.moving = false; this.cv = null; }
   _map_on() {
     const cv = this.cv = this.el.querySelector('canvas'), v = this.ctx.mods.vehicle?.state; this.view = { x: v?.pos.x ?? 0, z: v?.pos.z ?? 0, px: Math.max(0.9, innerWidth / 1500) }; this.mapPad = false; let d = null; this.full = 0;
     /* one finger or the mouse moves the map, two fingers zoom and move it; a short touch without moving sets the destination */ const F = new Map(), hold = tap => { const L = [...F.values()], n = L.length; d = n ? { x: L.reduce((a, q) => a + q.x, 0) / n, y: L.reduce((a, q) => a + q.y, 0) / n, w: n > 1 ? Math.hypot(L[0].x - L[1].x, L[0].y - L[1].y) : 0, m: tap ? 0 : 99, sx: L[0].x, sy: L[0].y } : null; };
     cv.addEventListener('pointerdown', e => { try { cv.setPointerCapture(e.pointerId); } catch { /* already gone */ } if (F.size > 1) return; F.set(e.pointerId, { x: e.clientX, y: e.clientY, far: e.pointerType === 'touch' ? 10 : 4 }); hold(F.size === 1); this.mapPad = false; });
     cv.addEventListener('pointermove', e => { const q = F.get(e.pointerId); if (!q || !d) return; q.x = e.clientX; q.y = e.clientY; const was = d; if (F.size === 1) { was.m = Math.max(was.m, Math.hypot(q.x - was.sx, q.y - was.sy)); if (was.m <= q.far) return; } hold(false); d.m = Math.max(was.m, 11); d.sx = was.sx; d.sy = was.sy; this.view.x -= (d.x - was.x) / this.view.px; this.view.z -= (d.y - was.y) / this.view.px; if (d.w > 8 && was.w > 8) this._zoom(d.w / was.w, d.x, d.y); else this._mapDraw(true); });
-    const up = e => { const q = F.get(e.pointerId); if (!q) return; F.delete(e.pointerId); if (F.size) return hold(false); if (e.type === 'pointerup' && d && d.m <= q.far) { this.game?.setGPS?.(this.ui.map.toWorld(e.clientX, e.clientY, innerWidth, innerHeight, this.view)); this._mapDraw(); } d = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { e.preventDefault(); this._zoom(Math.exp(-e.deltaY * 0.0014), e.clientX, e.clientY); }, { passive: false }); this._mapDraw();
+    const up = e => { const q = F.get(e.pointerId); if (!q) return; F.delete(e.pointerId); if (F.size) return hold(false); if (e.type === 'pointerup' && d && d.m <= q.far) { this._pickRoad(this.ui.map.toWorld(e.clientX, e.clientY, innerWidth, innerHeight, this.view)); } d = null; }; cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('wheel', e => { e.preventDefault(); this._zoom(Math.exp(-e.deltaY * 0.0014), e.clientX, e.clientY); }, { passive: false }); this._mapDraw();
   }
-  _zoom(k, cx = innerWidth / 2, cy = innerHeight / 2) { const M = this.ui.map, a = M.toWorld(cx, cy, innerWidth, innerHeight, this.view); this.view.px = Math.min(6, Math.max(Math.min(innerWidth / M.W, innerHeight / M.H) * 0.95, this.view.px * k)); const b = M.toWorld(cx, cy, innerWidth, innerHeight, this.view); this.view.x += a.x - b.x; this.view.z += a.z - b.z; this._mapDraw(true); }
+  _zoom(k, cx = innerWidth / 2, cy = innerHeight / 2) { const M = this.ui.map, a = M.toWorld(cx, cy, innerWidth, innerHeight, this.view); this.view.px = Math.min(6, Math.max((this.ctx.mods.expansion ? Math.min(innerWidth / 24700, innerHeight / 18000) : Math.min(innerWidth / M.W, innerHeight / M.H)) * 0.95, this.view.px * k)); const b = M.toWorld(cx, cy, innerWidth, innerHeight, this.view); this.view.x += a.x - b.x; this.view.z += a.z - b.z; this._mapDraw(true); }
   _mapMe() { const v = this.ctx.mods.vehicle?.state; if (v) { this.view.x = v.pos.x; this.view.z = v.pos.z; this._mapDraw(); } }
-  _mapKey(k) { if (k === 'back') return false; if (this.cur?.classList.contains('a-btn') && !this.mapPad && (k === 'ok')) return false; const o = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[k]; this.mapPad = true; this.el.querySelector('.cross').classList.add('on'); if (o) { this.view.x += o[0] * 60 / this.view.px; this.view.z += o[1] * 60 / this.view.px; this._mapDraw(true); } else if (k === 'ok') { this.game?.setGPS?.({ x: this.view.x, z: this.view.z }); this._mapDraw(); } return true; }
-  _mapDraw(fast) { const cv = this.cv; if (!cv) return; const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1), M = this.ui.map; if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); } if (cv.height !== Math.round(h * dpr)) cv.height = Math.round(h * dpr); const V = this.view; V.x = Math.min(M.m.x1, Math.max(M.m.x0, V.x)); V.z = Math.min(M.m.z1, Math.max(M.m.z0, V.z)); const v = this.ctx.mods.vehicle?.state; M.draw(cv.getContext('2d'), w, h, V, { fast, route: this.game?.route, pins: this.game?.pins?.() ?? [], me: v && { x: v.pos.x, z: v.pos.z, heading: v.heading }, ui: Math.max(1, h / 900), dpr }); this.full = fast ? 0.14 : 0; }
-  _map_tick(dt) { if (this.full > 0 && (this.full -= dt) <= 0) this._mapDraw(false); const K = this.keys, dx = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0), dz = (K.has('KeyS') ? 1 : 0) - (K.has('KeyW') ? 1 : 0), z = (K.has('Equal') || K.has('NumpadAdd') ? 1 : 0) - (K.has('Minus') || K.has('NumpadSubtract') ? 1 : 0) + (this.pad[7] ? 1 : 0) - (this.pad[6] ? 1 : 0); if (dx || dz) { this.view.x += dx * 700 * dt / this.view.px; this.view.z += dz * 700 * dt / this.view.px; this._mapDraw(true); } if (z) this._zoom(Math.exp(z * dt * 1.6)); }
-  _map_off() { this.cv = null; }
+  _mapKey(k) {
+    if (k === 'back') {
+      if (!this.moving) return false;
+      this._moveMode(); return true;
+    }
+    if (k === 'ok') {
+      if (!this.mapPad && this.cur?.classList.contains('a-btn')) return false;
+      this._pickRoad(this.view); return true;
+    }
+    const o = { left: [-1, 0], right: [1, 0], up: [0, -1], down: [0, 1] }[k];
+    this.mapPad = true;
+    this.el.querySelector('.cross').classList.add('on');
+    if (o) { this.view.x += o[0] * 60 / this.view.px; this.view.z += o[1] * 60 / this.view.px; this._mapDraw(true); }
+    return true;
+  }
+  _mapDraw(fast) { const cv = this.cv; if (!cv) return; const w = innerWidth, h = innerHeight, dpr = Math.min(2, devicePixelRatio || 1), M = this.ui.map; if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); } if (cv.height !== Math.round(h * dpr)) cv.height = Math.round(h * dpr); const V = this.view, bounds = this.ctx.mods.expansion?.map.bounds ?? M.m; V.x = Math.min(bounds.x1, Math.max(bounds.x0, V.x)); V.z = Math.min(bounds.z1, Math.max(bounds.z0, V.z)); const v = this.ctx.mods.vehicle?.state; M.draw(cv.getContext('2d'), w, h, V, { fast, route: this.game?.route, pins: this.game?.pins?.() ?? [], players: this.ui.others?.dots() ?? [], me: v && { x: v.pos.x, z: v.pos.z, heading: v.heading }, ui: Math.max(1, h / 900), dpr }); this._spawnPin(); this.full = fast ? 0.14 : 0; }
+  _map_tick(dt) { if (this.ui.others?.link.dots.length && (this.livT = (this.livT ?? 0) + dt) > 0.5) { this.livT = 0; if (!(this.full > 0)) this._mapDraw(false); } /* the other players move on */ if (this.full > 0 && (this.full -= dt) <= 0) this._mapDraw(false); const K = this.keys, dx = (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0), dz = (K.has('KeyS') ? 1 : 0) - (K.has('KeyW') ? 1 : 0), z = (K.has('Equal') || K.has('NumpadAdd') ? 1 : 0) - (K.has('Minus') || K.has('NumpadSubtract') ? 1 : 0) + (this.pad[7] ? 1 : 0) - (this.pad[6] ? 1 : 0); if (dx || dz) { this.mapPad = true; this.el.querySelector('.cross').classList.add('on'); this.view.x += dx * 700 * dt / this.view.px; this.view.z += dz * 700 * dt / this.view.px; this._mapDraw(true); } if (z) this._zoom(Math.exp(z * dt * 1.6)); }
 
   // ---------------------------------------------------------------- photo mode
   _photo() { return `<div class="task"></div><div class="flash"></div><div class="photobar"><i class="a-stripes"></i><h2 class="st">${esc(t('photo.t'))}</h2>${this._row('time')}<div class="set" data-f data-lens tabindex="-1"><span>${esc(t('photo.fov'))}</span><div class="slide"><i></i></div><b class="val"></b></div>${btn('shoot', t('photo.shoot'), 'go st', 'data-first')}${btn('save', t('photo.save'))}${btn('hide', t('photo.hide'))}${btn('back', t('close'))}<p>${esc(t('photo.help'))}</p></div>`; }
@@ -224,4 +333,4 @@ export class Screens {
   _garageKeep() { const i = [...this.el.querySelectorAll('[data-f]')].indexOf(this.cur), s = this.ui.spin; this._mount('garage', this.arg); this.ui.spin = { ...this.ui.spin, ...s }; const f = this.el.querySelectorAll('[data-f]')[i]; if (f) this.focus(f, true); }
   _photo_off() { const w = this.was, C = this.ctx.mods.cameras; if (C?.orbit) { C.orbit.fov = 0; if (w.target) C.orbit.target.copy(w.target); } if (w.mode && C?.set) C.set(w.mode); if (this.game?.photos) this.game.photos.clock = null; if (w.time !== undefined) this.ctx.mods.environment?.setTime?.(w.time); const m = this.game?.markers?.group; if (m) m.visible = true; this.keys.clear(); }
 }
-Object.defineProperties(Screens.prototype, Object.getOwnPropertyDescriptors(ONLINE)); Object.assign(Screens.prototype, BOARDS, ARCADE, MENU, DUEL, CHALLENGE);
+Object.defineProperties(Screens.prototype, Object.getOwnPropertyDescriptors(ONLINE)); Object.assign(Screens.prototype, CROWD, BOARDS, ARCADE, MENU, DUEL, CHALLENGE);
