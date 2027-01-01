@@ -6,7 +6,7 @@ export const LIVE = 1;
 export const RATE = 10, BEAT = 10;
 /** kinds of binary messages: game -> service one pose, "I am not in the city"; service -> game many poses, where everybody is */
 export const POSE = 1, OUT = 2, CARS = 3, ALL = 4;
-export const F = { brake: 1, lights: 2, boost: 4, still: 8, left: 16, right: 32 };
+export const F = { brake: 1, lights: 2, boost: 4, still: 8, left: 16, right: 32, /** in the helicopter. The service hands the flags on unread; an older game shows a car up there */ fly: 64 };
 /** bytes of one pose: clock u16 (ms, runs over after 65 s), flags u8, spare u8, x y z f32, quaternion 4 x i16 */
 export const POSE_BYTES = 24, ONE = 1 + POSE_BYTES, CAR = 2 + POSE_BYTES, DOT = 6;
 /** the city with the region round it, in metres; whoever says he is elsewhere is not believed */

@@ -133,6 +133,17 @@ Their buildings are things of type `model`: simple solids in metres, built by `s
 
 The buildings: Vila Olga (9002), Islamic centre (9003), Church of St Therese (9004), campus (9005, 9006), Astronomical Centre (9007), warehouses 19 to 22 (9009), Hotel Emigranti (9010), 3. maj shipyard (9011), hospital Susak (9013, 9014), Hotel Jadran (9015), Hilton Costabella (9016), Novi list (9017), Turnic (9018, 9019), Rastocine (9020, 9021), Gornja Vezica (9022 to 9024), Tower Center (9025, 9026), ZTC (9027), Kantrida stadium and pools (9028, 9030), Rujevica stadium (9029), Centar Zamet (9031). `INDOORS` in `roads.py` leaves out the car park lanes inside Tower Center.
 
+### A whole street from its photos
+
+Places 9100 to 9136 (round 27, also `"landmark": true`) are one 430 m stretch of an old road, as a trial of how far this method goes. All 43 photos along it were used, one every 10 m. The strip was emptied up to 50 m on both sides and described again in zones: 9101 to 9110 on the left and 9111 to 9120 on the right, seen from the north-west, and 9131 to 9136 for the houses. Place 9100 holds what the whole street shares: the empty strip and the worn road.
+
+New in this round, and usable everywhere outside the centre:
+
+- `worn` (`pts` along the street, `k` 0 to 1): the surface of a street nobody has renewed for decades. Bleached asphalt, a torn middle seam, crazed patches, strips laid anew, gravel at the edges, hardly any paint and a pavement without slabs. It reaches 6 m from the line and fades out over the next 20 m. Phones on the low setting get the colour and the faded paint only (`ROAD_OLD` in `roads.js`).
+- `"material": "rubble"` for walls, boxes, gate pillars and models: field stones of every size in pale mortar, worked out in the shader without a new texture. Phones draw the usual stone wall instead.
+- `dry` (0 to 1) on a tree: late summer, from green to a dusty olive yellow.
+- `weeds` (`pts` of an area, `tall` in metres, `many` blades per m², `colour`): tall dry grass along verges and behind field walls. It keeps off the road and is only built near the car.
+
 ## Parallel district review
 
 Run `python tools/expansion/districts.py $AlephDirectory --port 5173 --limit 12 --tile=-7,-3` after the bakes. This reads the local GeoTIFF and writes an ordered CSV for all expansion land tiles and a reference sheet for selected sites in `.shots/expansion/districts/Review.html`. Use additional `--tile=i,j` options to include specific districts. The sheet, local extracts and work orders stay out of public game assets.

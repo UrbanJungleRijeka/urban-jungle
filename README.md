@@ -1,6 +1,6 @@
 # Urban Jungle: Rijeka
 
-Racing and drifting through the real centre of Rijeka at 1:1 scale, a modern three.js reimagining of the 2005 driving game. Ten race circuits and ten drift circuits with best times, medals and a ghost rival, free roam, and the older "Classic" half with jobs, a driving school and time trials. Other vehicles are parked.
+Racing and drifting through the real centre of Rijeka at 1:1 scale, a modern three.js reimagining of the 2005 driving game. Ten race circuits and ten drift circuits with best times, medals and a ghost rival, free roam, and the older "Classic" half with jobs, a driving school and time trials. In free roam there is traffic that keeps to lanes, lights and right of way, and people walk, wait and sit in the streets, most of them in the centre. Races and drifts have empty streets.
 
 ## Run
 
@@ -66,6 +66,7 @@ Thanks also to the **OpenStreetMap contributors** who mapped Rijeka, **Mapzen** 
 | Main menu and loading screen (`public/menu`) | street and kerb generated for this project with GPT Image 2.5 through OpenRouter (`tools/gen_image.mjs`); car and mirrored city are pictures from our own game; puddle, washing and ripples drawn by code | made for this project |
 | Shapes of trees, signs, car, parked vehicles, circuit dressing, interface, stamp and menu pictures | made for this project by the scripts in `tools/` and `src/` | made for this project |
 | Sounds, also of the city (cafés, harbour, container terminal, gallery, tunnels) | synthesised by this project; no recordings | made for this project |
+| People and their movements | [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) in the three.js form of [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs) v0.3.1; 44 people in everyday clothes, prepared by `tools/bake_people.mjs` and `tools/bake_people.py` | MIT, Copyright (c) 2020 Microsoft; text in `public/data/LICENSE-ROCKETBOX.md` |
 | Libraries | three.js, postprocessing, N8AO, three-mesh-bvh, 3d-tiles-renderer | [Third-party notices](docs/NOTICES.md) |
 
 ### Google Maps and Street View

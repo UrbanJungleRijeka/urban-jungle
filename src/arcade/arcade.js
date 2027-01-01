@@ -91,7 +91,7 @@ class Arcade {
   start(id) {
     const def = this.C?.byId(id), v = this.v, G = this.ctx.mods.game; if (!def || !v || !this.open(def)) return false; let built; try { built = this.build(def); } catch (e) { console.error('[arcade]', id, e); return false; }
     this.rivalry?.starts(id); if (linkIn()?.track !== id) unlink(); /* another circuit: the challenge is over */ if (this.session) this._leave(false); if (G?.mode) G.quit(); this.ctx.mods.input?.override?.(null); const env = this.ctx.mods.environment, sh = this.ctx.shared;
-    this.before ??= { time: env?.time, weather: env?.weather, wet: sh?.uWet?.value ?? 0, pose: { x: v.pos.x, y: v.pos.y, z: v.pos.z, heading: v.heading }, lights: v.headlights, wipers: v.wipers };
+    this.ctx.mods.vehicle.land?.(); this.before ??= { time: env?.time, weather: env?.weather, wet: sh?.uWet?.value ?? 0, pose: { x: v.pos.x, y: v.pos.y, z: v.pos.z, heading: v.heading }, lights: v.headlights, wipers: v.wipers };
     G?._lend?.(); G?.career?.apply(false); this.ctx.arcade.active = true; this.ctx.arcade.kind = def.kind; this.ctx.mods.vehicle.arcade?.(true);
     if (env) { if (def.weather) env.setWeather?.(def.weather, true); /* also when it is set already: free roam may still be blending */ if (def.time !== undefined) env.setTime?.(def.time); env.setWet?.(def.wet ?? 0); this.hour = env.time; }
     const L = built.length, laps = def.loop ? def.laps ?? 1 : 1, gates = []; for (let k = 0; k < laps; k++) for (const g of built.gates) { const a = built.at(g.s); gates.push({ ...g, k, abs: k * L + g.s, mid: (a.r - a.l) / 2, end: !!g.finish && k === laps - 1 }); } gates.sort((a, b) => a.abs - b.abs);

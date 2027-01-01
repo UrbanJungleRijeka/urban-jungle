@@ -242,7 +242,7 @@ export class CarBody {
     const v = this.v, om = this.w, C = this.contacts, A = this.A, M = this.M, was = Math.hypot(v[0], v[2]), reach = Math.hypot(v[0], v[2]) * dt + Math.abs(om[1]) * 2.2 * dt + 0.02; C.dx = v[0] * dt; C.dz = v[2] * dt; if (!colliders || !C.collect(colliders, this.footprint(dt), reach)) return;
     let n = C.n; const P = C.pool, hit = this.hit;
     for (let i = 0; i < n; i++) {
-      const c = P[i], rx = c.x - this.p[0], rz = c.z - this.p[2]; c.rx = rx; c.rz = rz; if (A && c.tip && was > 4) this.brush(c, was); c.vn = (v[0] + om[1] * rz) * c.nx + (v[2] - om[1] * rx) * c.nz;
+      const c = P[i], rx = c.x - this.p[0], rz = c.z - this.p[2]; c.rx = rx; c.rz = rz; if (A && c.tip && was > 4) this.brush(c, was); const T = c.o.push ? c.o : null, q = T ? T.all : null; if (q) q.x = q.z = 0; /* a car of the traffic: it has a speed and a weight of its own; all its sides share them */ c.ot = T ? -T.vx * c.nz + T.vz * c.nx : 0; c.vn = (v[0] + om[1] * rz) * c.nx + (v[2] - om[1] * rx) * c.nz - (T ? T.vx * c.nx + T.vz * c.nz : 0);
       if (c.o.breakable && (!A || c.o.mass) && c.vn < -1.2 && c.gap + c.vn * dt < 0) {           // light pole: takes a little momentum and is gone
         const me = 1 / this.invMass(rx, 0, rz, c.nx, 0, c.nz), mo = c.o.mass ?? 35, j = -c.vn * me * mo / (me + mo); this.impulse(c.nx * j, 0, c.nz * j, rx, 0, rz);
         c.o.off = true; this.brokenList.push(c.o, -c.vn); if (-c.vn > hit.speed) this.setHit(c, -c.vn); c.dead = true; continue;
@@ -253,17 +253,18 @@ export class CarBody {
       c.dead = false; c.mn = 1 / this.invMass(rx, 0, rz, c.nx, 0, c.nz); c.mt = 1 / this.invMass(rx, 0, rz, -c.nz, 0, c.nx); c.lev = 1; c.mu = 0.32; c.gl = 0; if (this.Q) { const D = this.tn.wall, gl = 1 - smooth(D.from, D.to, -c.vn / Math.max(1, was)), I0 = 1 / M; c.lev = 1 - D.ease * gl; c.mu = D.rub; c.mn = 1 / (I0 + c.lev * (1 / c.mn - I0)); c.mt = 1 / (I0 + c.lev * (1 / c.mt - I0)); }      // racing car: a brush along a wall rubs a little speed off and does not spin it round; what a lean costs: rub()
       // arcade: a glancing hit (up to about 35 degrees) pushes the car aside instead of turning or holding it
       if (A) { const gl = c.gl = A.turnT > 0 ? 1 : 1 - smooth(0.68, 0.92, -c.vn / Math.max(1, was)), I0 = 1 / M; c.lev = 1 - 0.85 * gl; c.mu = 0.32 - 0.29 * gl; c.mn = 1 / (I0 + c.lev * (1 / c.mn - I0)); c.mt = 1 / (I0 + c.lev * (1 / c.mt - I0)); }
+      if (T) { c.mn = 1 / (1 / c.mn + 1 / T.kg); c.mt = 1 / (1 / c.mt + 1 / T.kg); }
       c.target = c.gap > 0 ? -c.gap / dt : 0; if (c.vn < -1.5 && c.gap + c.vn * dt < 0) c.target = Math.max(c.target, -c.vn * (0.05 + 0.2 * Math.exp(c.vn / 7)));
     }
     for (let it = 0; it < 6; it++) for (let i = 0; i < n; i++) {
-      const c = P[i]; if (c.dead) continue; const px = v[0] + om[1] * c.rz, pz = v[2] - om[1] * c.rx, vn = px * c.nx + pz * c.nz, j = Math.max(0, c.jn + (c.target - vn) * c.mn), dj = j - c.jn; c.jn = j; if (dj) this.impulse(c.nx * dj, 0, c.nz * dj, c.rx * c.lev, 0, c.rz * c.lev);
-      if (c.jn > 0) { const vt = -(v[0] + om[1] * c.rz) * c.nz + (v[2] - om[1] * c.rx) * c.nx, lim = c.mu * c.jn, t = clamp(c.jt - vt * c.mt, -lim, lim), d = t - c.jt; c.jt = t; if (d) this.impulse(-c.nz * d, 0, c.nx * d, c.rx * c.lev, 0, c.rz * c.lev); }
+      const c = P[i]; if (c.dead) continue; const px = v[0] + om[1] * c.rz, pz = v[2] - om[1] * c.rx, T = c.o.push ? c.o : null, vn = px * c.nx + pz * c.nz - (T ? (T.vx + T.all.x) * c.nx + (T.vz + T.all.z) * c.nz : 0), j = Math.max(0, c.jn + (c.target - vn) * c.mn), dj = j - c.jn; c.jn = j; if (dj && T) { T.all.x -= c.nx * dj / T.kg; T.all.z -= c.nz * dj / T.kg; } if (dj) this.impulse(c.nx * dj, 0, c.nz * dj, c.rx * c.lev, 0, c.rz * c.lev);
+      if (c.jn > 0) { const vt = -(v[0] + om[1] * c.rz) * c.nz + (v[2] - om[1] * c.rx) * c.nx - c.ot, lim = c.mu * c.jn, t = clamp(c.jt - vt * c.mt, -lim, lim), d = t - c.jt; c.jt = t; if (d) this.impulse(-c.nz * d, 0, c.nx * d, c.rx * c.lev, 0, c.rz * c.lev); }
     }
     if (this.Q) for (let i = 0; i < n; i++) { const c = P[i]; if (!c.dead && c.jn > 0) this.rub(c.nx, c.nz, c.jn / M, METAL.test(c.o.kind) ? this.tn.wall.metal : 1); }
     if (A) this.deflect(P, n, was, dt);
     for (let i = 0; i < n; i++) {
-      const c = P[i]; if (c.dead) continue; if (c.jn > 0) { if (-c.vn > hit.speed) this.setHit(c, -c.vn); const vt = Math.abs(-(v[0]) * c.nz + v[2] * c.nx); if (vt > 0.5) this.scrape = Math.min(1, Math.max(this.scrape, vt / 12)); }
-      if (A && c.jn > 0 && c.gl > 0.2) this.slide(c, was, dt);
+      const c = P[i]; if (c.dead) continue; if (c.jn > 0) { if (c.o.push) c.o.push(c.jn, c.nx, c.nz, c.x, c.z); if (-c.vn > hit.speed) this.setHit(c, -c.vn); const vt = Math.abs(-(v[0]) * c.nz + v[2] * c.nx); if (vt > 0.5) this.scrape = Math.min(1, Math.max(this.scrape, vt / 12)); }
+      if (A && c.jn > 0 && c.gl > 0.2 && !c.o.push) this.slide(c, was, dt);
       if (c.gap < -0.004) { const s = Math.min(0.06, (-c.gap - 0.004) * 0.35); this.p[0] += c.nx * s; this.p[2] += c.nz * s; }
     }
   }
@@ -271,7 +272,7 @@ export class CarBody {
   snaps(c, was) { const o = c.o; if (o.breakable) return c.vn < -1.2; const b = o.breaks ?? (o.t === 1 && o.kind === 'pole' && o.r <= 0.15); return b && was > 3 && c.vn < -1.2; }
   /** arcade: a steep hit on something solid. The car keeps a good third of its speed, goes off along the surface to the side where the road goes on, and Arcade.turn brings the nose round. Pressed against a wall with the throttle down it gets away the same way, slowly. */
   deflect(P, n, was, dt) {
-    const A = this.A, v = this.v; let c = null; for (let i = 0; i < n; i++) if (!P[i].dead && P[i].jn > 0 && (!c || P[i].vn < c.vn)) c = P[i];
+    const A = this.A, v = this.v; let c = null; for (let i = 0; i < n; i++) if (!P[i].dead && P[i].jn > 0 && !P[i].o.push && (!c || P[i].vn < c.vn)) c = P[i];
     const nose = c ? -(this.box.fx * c.nx + this.box.fz * c.nz) : 0; A.pinT = c && was < 2.5 && nose > 0.5 && this.ped.throttle > 0.4 && this.pt.gear > 0 ? A.pinT + dt : 0; if (!c) return;
     const share = -c.vn / Math.max(1, was), pinned = A.pinT > 0.3 && !!A.guide; if (!pinned && (was < 5 || share < 0.72 || A.turnT > 0.25)) return;
     const g = A.guide, tx = -c.nz, tz = c.nx, along = v[0] * tx + v[2] * tz, side = g && Math.abs(g[0] * tx + g[1] * tz) > 0.15 ? g[0] * tx + g[1] * tz : Math.abs(along) > 0.1 * was ? along : this.box.fx * tx + this.box.fz * tz, s = side < 0 ? -1 : 1, D = this.tn.bounce;

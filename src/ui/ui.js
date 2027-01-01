@@ -45,7 +45,7 @@ class UI {
   station(i) { return (i && this.ctx.mods.audio?.radio?.stations?.[i - 1]) || t(`radio.${i}`); }
   /** free roam, the car stands or rolls at the start line of an open circuit: that circuit, first one without a medal. Else null */
   atStart() {
-    const G = this.ctx.mods.game, p = this.ctx.mods.vehicle?.state?.pos; if (!p || !this.arcadeOn || this.screen || G?.racing || G?.mode !== 'free' || G.mission || this.arc.session) return null;
+    const G = this.ctx.mods.game, p = this.ctx.mods.vehicle?.state?.pos; if (!p || !this.arcadeOn || this.screen || this.ctx.mods.vehicle.state.flying || G?.racing || G?.mode !== 'free' || G.mission || this.arc.session) return null;
     const L = this.circuits.filter(d => { const a = d.path?.[0]; return a && Math.hypot(a[0] - p.x, a[1] - p.z) < 14 && this.open1(d); }); return L.find(d => !this.arc.save?.runs?.[d.id]?.m) ?? L[0] ?? null;
   }
   /** the menu is open, the city is still being built behind it */
@@ -62,7 +62,7 @@ class UI {
   get touchOnly() { return this.touch?.on || !this.typed && matchMedia('(hover: none) and (pointer: coarse)').matches && ![...(navigator.getGamepads?.() ?? [])].some(Boolean); }
   /** the showroom: if walls, bins or cars stand round the car, it is shown at a clear spot and put back afterwards. Never during a job. */
   garageSpot(on) {
-    const V = this.ctx.mods.vehicle, G = this.ctx.mods.game, v = V?.state; if (!v || !G) return; if (!on) { if (this.parked) { V.reset(this.parked); this.parked = null; } return; } if (G.mission || this.parked) return;
+    const V = this.ctx.mods.vehicle, G = this.ctx.mods.game, v = V?.state; if (!v || !G) return; if (on) V.land?.(); if (!on) { if (this.parked) { V.reset(this.parked); this.parked = null; } return; } if (G.mission || this.parked) return;
     const C = this.ctx.colliders, g = this.ctx.ground, clear = (x, z) => { const y = g.heightAt(x, z); return !C.query(x, z, 6.4, y + 0.3, y + 2.2).some(o => o.kind !== 'quay'); }; if (clear(v.pos.x, v.pos.z)) return;
     const s = G.start, a = s.heading; let best = null, bd = 1e9; for (let i = -40; i <= 40; i++) for (let j = -40; j <= 40; j++) { const x = s.x + i * 6, z = s.z + j * 6, d = Math.hypot(i, j); if (d >= bd || !/road|parking|paved/.test(g.surfaceAt(x, z)) || Math.abs(g.heightAt(x + 4, z) - g.heightAt(x - 4, z)) > 0.3 || !clear(x, z)) continue; bd = d; best = { x, z }; } // nearest level spot to the start on the Riva with nothing within 6 m
     if (best) { this.parked = { x: v.pos.x, y: v.pos.y, z: v.pos.z, heading: v.heading }; V.reset({ ...best, heading: a }); }

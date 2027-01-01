@@ -44,7 +44,7 @@ export async function create(ctx) {
 
   /** Put the car on the surface at {x, z, heading (deg), y?, speed?}. y picks the layer (bridge or street below), speed (m/s) lets it roll on along its heading. Without argument: at rest at the start on the Riva. */
   function reset(pose) {
-    const P = pose ?? START, x = P.x, z = P.z, h = P.heading ?? state.heading, a = h * Math.PI / 180, fx = Math.sin(a), fz = -Math.cos(a), hint = (P.y ?? ground.heightAt(x, z)) + 0.5;
+    if (flight?.on) flight.leave(); const P = pose ?? START, x = P.x, z = P.z, h = P.heading ?? state.heading, a = h * Math.PI / 180, fx = Math.sin(a), fz = -Math.cos(a), hint = (P.y ?? ground.heightAt(x, z)) + 0.5;
     const y0 = ground.sample(x, z, hint, tmp).y, at = (u, v) => { const g = ground.sample(x + fx * u - fz * v, z + fz * u + fx * v, y0 + 0.3, tmp); return Math.abs(g.y - y0) < 0.8 ? g.y : y0; };
     const t = spec.track / 2, l = spec.wheelbase / 2, fl = at(l, -t), fr = at(l, t), rl = at(-l, -t), rr = at(-l, t);
     const sl = (fl + fr - rl - rr) / 2 / spec.wheelbase, ss = (fr + rr - fl - rl) / 2 / spec.track; let nx = -(sl * fx - ss * fz), nz = -(sl * fz + ss * fx), ny = 1; const n = Math.hypot(nx, ny, nz); nx /= n; ny /= n; nz /= n;
@@ -88,8 +88,8 @@ export async function create(ctx) {
     indTurn = Math.max(0, indTurn + d * k); if (state.steerAngle * k > 0.2 || indTurn > 28) indArmed = true; if (indArmed && indTurn > 12 && state.steerAngle * k < 0.045) { state.indicators = 0; indTurn = 0; indArmed = false; }
   }
   const act = {
-    indicatorL() { state.indicators = state.indicators === -1 ? 0 : -1; indTurn = 0; indArmed = false; }, indicatorR() { state.indicators = state.indicators === 1 ? 0 : 1; indTurn = 0; indArmed = false; }, hazards() { state.indicators = state.indicators === 2 ? 0 : 2; },
-    lights() { state.headlights = (state.headlights + 1) % 3; }, wipers() { state.wipers = (state.wipers + 1) % 3; }, horn(e) { if (e.down === undefined) hornT = 0.35; }, reset() { if (!ctx.arcade?.active && !ctx.crowd?.racing) resetToRoad(); },
+    indicatorL() { if (flight?.on) return; state.indicators = state.indicators === -1 ? 0 : -1; indTurn = 0; indArmed = false; }, indicatorR() { if (flight?.on) return; state.indicators = state.indicators === 1 ? 0 : 1; indTurn = 0; indArmed = false; }, hazards() { if (flight?.on) return; state.indicators = state.indicators === 2 ? 0 : 2; },
+    lights() { state.headlights = (state.headlights + 1) % 3; }, wipers() { state.wipers = (state.wipers + 1) % 3; }, horn(e) { if (e.down === undefined) hornT = 0.35; }, reset() { if (!ctx.arcade?.active && !ctx.crowd?.racing && !flight?.on) resetToRoad(); },
     gearUp() { if (!opt.auto && body.pt.gear < 5) body.pt.shift(body.pt.gear + 1); }, gearDown() { const g = body.pt.gear; if (!opt.auto && g > -1 && (g > 0 || state.speed < 2)) body.pt.shift(g - 1); },
   };
   /** what the arcade car broke off stands again when a session starts, starts again or ends */
@@ -97,7 +97,19 @@ export async function create(ctx) {
   events.on('race', e => { if (e?.phase === 'grid' || e?.phase === 'restart' || e?.phase === 'quit') mend(); });
   events.on('action', e => { if (act[e.name] && !ctx.state.paused) act[e.name](e); });
 
+  // ---- the helicopter of free roam (heli.js): it writes `state` itself while it flies, the body of the car waits
+  let flight = null, asked = 0;
+  const mayFly = () => { const G = ctx.mods.game; return G?.mode === 'free' && !G.mission && !G.racing && !ctx.arcade?.active; };
+  /** into the helicopter, a few metres above the car. Answers 'ok', 'roof' (no room above) or 'no' (not in free roam, or the file did not come) */
+  async function fly() {
+    if (!mayFly()) return 'no'; if (flight?.on) return 'ok'; const me = ++asked; if (!flight) { try { const { createFlight } = await import('./heli.js'); flight ??= createFlight(ctx, state); } catch (e) { console.error('[heli]', e); return 'no'; } if (me !== asked || !mayFly()) return 'no'; }
+    if (!flight.room()) return 'roof'; flight.enter(); return 'ok';
+  }
+  /** back into the car: it stands on the nearest road below */
+  function land() { asked++; if (!flight?.on) return; const p = state.pos, y = ground.sample(p.x, p.z, p.y + 1, tmp).y; flight.leave(); resetToRoad([p.x, y, p.z]); }
+
   function update(step) {
+    if (flight?.on) { if (!mayFly()) land(); else { if (step > 0) flight.update(step); return; } }
     if (!(step > 0)) return; const I = ctx.mods.input?.state ?? NONE; for (const k in NONE) { const v = +I[k]; inp[k] = Number.isFinite(v) ? clamp(v, k === 'steer' ? -1 : 0, 1) : 0; }
     handling(); opt.auto = S.gearbox !== 'manual'; opt.assists = S.assists !== false && !RAW; opt.ignition = state.ignition && state.fuel > 0; state.damage = clamp(+state.damage || 0, 0, 1); opt.damage = state.damage; state.gearbox = opt.auto ? 'auto' : 'manual';
     acc += Math.min(step, 0.25); let n = 0; body.fuelBurn = 0;
@@ -117,5 +129,5 @@ export async function create(ctx) {
   /** a clock starts with the next update: drop the unfinished part of a step, so the run is the same at every frame rate. The car must be standing */
   function align() { snap(); acc = 0; publish(0); }
   reset(); lastHead = state.heading;
-  return { state, get spec() { return body.tn === REAL ? own : spec; }, mend, reset, resetToRoad, align, update, body, /** true: arcade handling whatever the setting says; false: back to the setting */ arcade(on) { force = !!on; handling(); }, get profile() { return state.profile; } };
+  return { fly, land, get flight() { return flight?.on ? flight : null; }, state, get spec() { return body.tn === REAL ? own : spec; }, mend, reset, resetToRoad, align, update, body, /** true: arcade handling whatever the setting says; false: back to the setting */ arcade(on) { force = !!on; handling(); }, get profile() { return state.profile; } };
 }

@@ -66,29 +66,38 @@ export class Others {
   /** every frame, after the cameras; dt = seconds, also while the game is paused */
   update(dt) {
     const { ctx, link } = this, v = ctx.mods.vehicle?.state; if (!v || !ctx.state.city) return; if (!this.on || !ctx.state.started) { if (link.s && (!this.on || (this.idle = (this.idle ?? 0) + dt) > 4)) link.close(); if (!link.s) this._hide(); if (!ctx.state.started) this._hide(); this._pill(); return; } this.idle = 0;
-    this.me = this.here ? { x: v.pos.x, y: v.pos.y, z: v.pos.z, q: [v.quat.x, v.quat.y, v.quat.z, v.quat.w], f: (v.brake > 0.02 || v.handbrake > 0.5 ? F.brake : 0) | (v.headlights || ctx.mods.environment?.night > 0.4 ? F.lights : 0) | (v.boosting ? F.boost : 0) } : null; link.step(this.me); this._pill(); this.crowd?.update();
+    this.me = this.here ? { x: v.pos.x, y: v.pos.y, z: v.pos.z, q: [v.quat.x, v.quat.y, v.quat.z, v.quat.w], f: (v.brake > 0.02 || v.handbrake > 0.5 ? F.brake : 0) | (v.headlights || ctx.mods.environment?.night > 0.4 ? F.lights : 0) | (v.boosting ? F.boost : 0) | (v.flying ? F.fly : 0) } : null; link.step(this.me); this._pill(); this.crowd?.update();
     if (!this.me || !link.cars.size) return this._hide(); if (this.group === undefined) { this.group = null; if (!this._build()) console.warn('[others] no car to show'); } if (!this.bodies?.length) return;
     const now = performance.now(), cam = ctx.camera, cp = cam.position, cars = this.show; cars.length = 0; for (const c of link.cars.values()) { const o = c.at(now, c.o ??= {}); if (o && this._ground(o)) cars.push(c), c.d = Math.hypot(o.x - cp.x, o.y - cp.y, o.z - cp.z); } cars.sort((a, b) => a.d - b.d); if (cars.length > this.MAX) cars.length = this.MAX;
-    const seen = new Set(), W = innerWidth, H = innerHeight, put = []; let i = 0, k = 0;
+    let flown = false; const seen = new Set(), W = innerWidth, H = innerHeight, put = []; let i = 0, k = 0;
     for (const c of cars) {
       const o = c.o, s = this._tag(c), M = this.M; seen.add(c.id); this.Q.set(o.q[0], o.q[1], o.q[2], o.q[3]); this.P.set(o.x, o.y, o.z); M.compose(this.P, this.Q, this.S); const e = M.elements, up = e[5], fwd = -(o.vx * e[8] + o.vy * e[9] + o.vz * e[10]), h = Math.atan2(e[8], e[10]);
       // where the cars stand in each other, or right at the lens, he fades: nobody has to look at the inside of a car
       const near = Math.hypot(o.x - v.pos.x, (o.y - v.pos.y) * 2, o.z - v.pos.z), want = clamp((near - 1.6) / 2.2) * clamp((c.d - 2.6) / 1.6); s.fade += clamp(want - s.fade, -dt * 5, dt * 3); if (s.h !== null && dt > 0) { let d = h - s.h; d -= Math.round(d / (Math.PI * 2)) * Math.PI * 2; s.yaw += (clamp(d / dt, -4, 4) - s.yaw) * (1 - Math.exp(-dt * 8)); } s.h = h; s.spin = (s.spin + fwd * dt / WR) % (Math.PI * 200); s.brake += ((o.f & F.brake ? 1 : 0) - s.brake) * (1 - Math.exp(-dt * 20));
+      const air = !!(o.f & F.fly) && this._heli(c, s); if (s.heli) { s.heli.group.visible = air && s.fade > 0.5; if (air) { s.heli.group.position.copy(this.P); s.heli.group.quaternion.copy(this.Q); s.heli.spin(dt); flown = true; } }
+      if (!(o.f & F.fly)) {
       const steer = Math.abs(fwd) > 0.5 ? clamp(-2 * AX * s.yaw / Math.max(3, Math.abs(fwd)) * Math.sign(fwd), -0.55, 0.55) : 0, lit = o.f & F.lights ? 1 : 0, blur = clamp((Math.abs(fwd) - 5) / 8); this.C.set(c.colour); this.iA.setXYZW(i, this.C.r, this.C.g, this.C.b, 1); this.iB.setXYZW(i, s.fade, blur, s.brake, lit);
       for (let j = 0; j < 4; j++) { const left = j % 2 === 0; this.P.set(left ? -0.74 : 0.74, WR, j < 2 ? -AX : AX); this.Q.setFromAxisAngle(this.Y, -(j < 2 ? steer : 0) + (left ? Math.PI : 0)).multiply(this.w.setFromAxisAngle(this.X, left ? s.spin : -s.spin)); this.W.compose(this.P, this.Q, this.S).premultiply(M); for (const w of this.wheels) w.setMatrixAt(k, this.W); this.wA.setXYZW(k, 0, 0, 0, 1); this.wB.setXYZW(k, s.fade, blur, 0, 0); k++; }
       M.elements[13] += 0.016; this.shade.setMatrixAt(i, M); M.elements[13] -= 0.016 + DROP; for (const b of this.bodies) b.setMatrixAt(i, M); this.hull?.setMatrixAt(i, M); i++;
+      }
       // his name above the roof
-      this.P.set(o.x, o.y + (up > 0.3 ? 1.95 : 1.4), o.z).project(cam); const vis = this.P.z < 1 && this.P.z > -1 && Math.abs(this.P.x) < 1.05 && Math.abs(this.P.y) < 1.05 && c.d < NAMES && !this.ui.screen && !this.ui.veiled; if (s.v !== vis) { s.v = vis; s.e.style.display = vis ? 'block' : 'none'; } if (vis) { const z = clamp(1.12 - c.d / 160, 0.62, 1), px = (this.P.x + 1) * W / 2; if (!s.w || s.wn !== s.n || s.wf !== !!s.far) { s.wn = s.n; s.wf = !!s.far; s.w = s.e.offsetWidth; s.hh = s.e.offsetHeight; }
+      this.P.set(o.x, o.y + (o.f & F.fly ? 3.7 : up > 0.3 ? 1.95 : 1.4), o.z).project(cam); const vis = this.P.z < 1 && this.P.z > -1 && Math.abs(this.P.x) < 1.05 && Math.abs(this.P.y) < 1.05 && c.d < NAMES && !this.ui.screen && !this.ui.veiled; if (s.v !== vis) { s.v = vis; s.e.style.display = vis ? 'block' : 'none'; } if (vis) { const z = clamp(1.12 - c.d / 160, 0.62, 1), px = (this.P.x + 1) * W / 2; if (!s.w || s.wn !== s.n || s.wf !== !!s.far) { s.wn = s.n; s.wf = !!s.far; s.w = s.e.offsetWidth; s.hh = s.e.offsetHeight; }
         // the nearer name keeps its place, one that would lie on it goes above it. It gets there softly
         const w = s.w * z / 2, hh = s.hh * z + 2; let py = (1 - this.P.y) * H / 2; const y0 = py; const on = () => put.find(o => Math.abs(o.x - px) < o.w + w && py - hh < o.y - 0.5 && py > o.y - o.h + 0.5); for (let n = 0, o; n < 3 && (o = on()); n++) py = o.y - o.h; const room = put.length < MOST && !on(); if (room) put.push({ x: px, y: py, w, h: hh }); s.room = clamp((s.room ?? 0) + (room ? dt : -dt) * 5); s.up = s.up === undefined || !(dt > 0) ? py - y0 : s.up + (py - y0 - s.up) * (1 - Math.exp(-dt * 10)); py = y0 + s.up;
         s.e.style.transform = `translate(${(px - s.w * z / 2).toFixed(1)}px,${(py - s.hh * z).toFixed(1)}px) scale(${z.toFixed(3)})`; s.e.style.opacity = (clamp((NAMES - c.d) / 30) * s.room).toFixed(2); const far = c.d > 25 ? `${Math.round(c.d / 5) * 5} m` : ''; if (s.far !== far) { s.far = far; s.i.textContent = far; } }
     }
-    for (const [id, s] of this.state) if (!seen.has(id)) { s.e.remove(); this.state.delete(id); }
+    if (flown && !v.flying) this.heli.lampsOf(ctx, now / 1000);
+    for (const [id, s] of this.state) if (!seen.has(id)) { s.heli?.free(); s.e.remove(); this.state.delete(id); }
     this.group.visible = i > 0; for (const b of [...this.bodies, this.shade]) { b.count = i; b.instanceMatrix.needsUpdate = true; } if (this.hull) { this.hull.count = i; this.hull.instanceMatrix.needsUpdate = true; } for (const w of this.wheels) { w.count = k; w.instanceMatrix.needsUpdate = true; } for (const a of [this.iA, this.iB, this.wA, this.wB]) a.needsUpdate = true;
+  }
+  /** the helicopter of another player, in his colour. Its shapes are fetched when the first one flies by */
+  _heli(c, s) {
+    if (!this.heli) { this.heliT ??= import('./heli_model.js').then(m => { this.heli = m; }).catch(e => console.warn('[others] helicopter', e)); return false; }
+    if (s.heli && s.hc !== c.colour) { s.heli.free(); s.heli = null; } if (!s.heli) { s.hc = c.colour; s.heli = this.heli.makeHeli(this.ctx, c.colour); s.heli.group.visible = false; this.ctx.scene.add(s.heli.group); this.ctx.warm?.add?.(s.heli.group); } return true;
   }
   /** a phone has only the centre: whoever drives outside it would hang in the air there */
   _ground(o) { if (this.ctx.mods.expansion) return true; const m = this.ctx.city.meta; return o.x > m.x0 && o.x < m.x1 && o.z > m.z0 && o.z < m.z1; }
-  _hide() { if (this.group) this.group.visible = false; if (this.state.size) { for (const s of this.state.values()) s.e.remove(); this.state.clear(); } }
+  _hide() { if (this.group) this.group.visible = false; if (this.state.size) { for (const s of this.state.values()) { s.heli?.free(); s.e.remove(); } this.state.clear(); } }
   /** for the maps: everybody in the city, the near ones where they are drawn, the others where they were up to two seconds ago */
   dots() { if (!this.me) return []; return this.link.dots.map(d => { const c = this.link.cars.get(d.id), o = c?.o?.q ? c.o : d; return { x: o.x, z: o.z, name: c ? guest(c) : null, colour: c?.colour ?? '#fff6e2' }; }); }
 }

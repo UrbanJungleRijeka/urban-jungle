@@ -293,7 +293,7 @@ The fourth medal is the city's own figure (drawing exists: `morcic()` in `game/l
 - Storage full: keep the save, drop the ghost of the circuit not driven for longest.
 
 ## 8. The first 60 seconds
-New player, first button **"Prva vožnja"**. No menu in between, starts on race 1 (`r01`), short count, coach lines by position (`coach: [[metre, key], ...]` in the data) and each one disappears when done:
+New player, button **"Prva vožnja"**, the row under free roam. No menu in between, starts on race 1 (`r01`), short count, coach lines by position (`coach: [[metre, key], ...]` in the data) and each one disappears when done:
 1. 0 s, on the grid: "**W** kad se upali KRENI" (perfect start is almost guaranteed: the window is 0.8 s the first time).
 *Since version 27 only lines 1, 3 and 6 are left on r01.*
 2. 3 s: "Boost! Drži **Shift**." The bar starts full on this run. *Within five seconds of the first click the player has felt the best thing in the game.*
@@ -308,10 +308,10 @@ After that run the drift button in the menu pulses once; the first drift circuit
 Look: same world as today (stencil type, ochre, sea teal, paper), but the arcade side is **a race poster pasted on a wall**: large numbers, diagonal tape, dark ground. Not neon, not carbon fibre.
 
 ### 9.1 Main menu
-1. New: **Prva vožnja**. Later: **Dalje: {circuit}** with a reason ("srebro za 1,2 s", "nova staza", "obori Neviju").
-2. **Utrke** (medals n/40)
-3. **Drift** (n/40)
-4. **Slobodna vožnja**
+1. **Slobodna vožnja**: the large card, chosen when the menu opens, so Enter starts it. Who opens a "beat my time" link finds that circuit on the card instead, and free roam below it.
+2. New: **Prva vožnja**. Later: **Na redu: {circuit}** with a reason ("srebro za 1,2 s", "nova staza", "obori Neviju"), the reason only while there is room.
+3. **Utrke** (medals n/40)
+4. **Drift** (n/40)
 5. **Klasično** → Nastavi karijeru, Smjena, Poslovi, Autoškola, Stari kronometar, Album. Old players see one line once: "Tvoja karijera je ovdje, netaknuta."
 
 Small row: Garaža, Postavke, Kontrole, Zasluge, HR/EN. Pause in a session: Nastavi, **Ispočetka**, Natrag na crtu, Staze, Postavke, Glavni izbornik.

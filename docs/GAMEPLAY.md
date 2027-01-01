@@ -1,6 +1,6 @@
 # Gameplay plan (22 December 2026)
 
-**One sentence:** you are the driver Nevia sends when it has to arrive in one piece. Rijeka is the opponent: hills, lights, one-way streets, tight lanes, weather. No traffic, no people, so the skill is *driving beautifully*.
+**One sentence:** you are the driver Nevia sends when it has to arrive in one piece. Rijeka is the opponent: hills, lights, one-way streets, tight lanes, weather. In races and drifts there is no traffic and nobody in the street, so the skill is *driving beautifully*. Free roam has both (`LIFE.md`).
 
 ## The verb: gušt
 Everything you do well feeds one number, **gušt** (pleasure, in the local speech). Clean bends, stops on the line, slipping past parked cars, a green wave, 400 metres "like oil". Each trick is named on screen the moment it happens and extends a chain; the chain multiplies up to x4 and is banked after 14 seconds of driving without a new one. Hard braking, a knock or an offence loses what is not banked yet. Gušt becomes tips in a job, a star, rank, and workshop money.

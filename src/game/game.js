@@ -289,7 +289,7 @@ class Game {
   update(step) {
     const v = this.v, H = this.hud, P = this.profile; this.markers.update(step || 1 / 120, v, this.ctx.settings.routeline !== false && !!this.mode);
     H.mode = this.mode; H.law = this._ruleset() !== 'off'; H.money = P.money; H.points = P.points; if (!v || !v.pos) return; H.speed = v.speed; H.gear = v.gear; H.damage = v.damage ?? 0; H.fuel = v.fuel ?? 1; H.route = this.route; if (!step || !this.mode) { this._hudMission(); return; }
-    this.time += step;
+    this.time += step; if (v.flying) return this._fly(step, v);
     // own acceleration in g, so cargo meters do not depend on physics internals; teleports are ignored
     if (this.prev) { const a = clamp((v.speed - this.prev.s) / step / 9.81, -3, 3), y = clamp(wrap(v.heading - this.prev.h) / step * Math.PI / 180 * v.speed / 9.81, -3, 3), k = Math.min(1, step / 0.16), jump = Math.hypot(v.pos.x - this.prev.x, v.pos.z - this.prev.z) > 5; if (!jump) { this.lon += (a - this.lon) * k; this.lat += (y - this.lat) * k; } } else this.prev = {}; this.prev.s = v.speed; this.prev.h = v.heading; this.prev.x = v.pos.x; this.prev.z = v.pos.z;
     if (Math.abs(v.speed) < 0.4 && Math.max(v.throttle ?? 0, v.gear < 0 ? v.brake ?? 0 : 0) > 0.3 && !(v.handbrake > 0.5)) this.stuck = (this.stuck ?? 0) + step; else if (Math.abs(v.speed) > 1.5) this.stuck = 0;
@@ -309,6 +309,15 @@ class Game {
     if ((this._scan = (this._scan ?? 0) - step) <= 0) { this._scan = 0.25; this._scanNear(v); }
     if (this.mission) this._updateMission(step, v); this._hudMission();
   }
+  /** in the helicopter: the way on the map, the street below and the edge of the map. No rules, no stamps, no jobs */
+  _fly(step, v) {
+    const H = this.hud; this.prev = null; this.lon = this.lat = 0; this.stuck = this.wet = 0; this.prompt = H.prompt = null; H.law = H.wrongWay = false; if (this.time - (this._saved ?? 0) > 20) this.save();
+    if ((this._airT = (this._airT ?? 0) - step) <= 0) { this._airT = 0.4; let e = null; try { e = this.ctx.roads.nearest(v.pos.x, v.pos.z, null, 45, q => !!q.name)?.edge; } catch { /* no road near */ } H.street = e?.name || ''; H.unnamed = false; H.offroad = 'air'; }
+    if (this.route) { if (this.route.track(v.pos.x, v.pos.z, v.heading) > 60) { this.offT += step; if (this.offT > 2) { this._reroute(); this.offT = -3; } } else this.offT = Math.min(0, this.offT + step); H.next = null; H.left = this.route?.left ?? 0; } else { H.next = null; H.left = 0; }
+    if (this.dest && Math.hypot(v.pos.x - this.dest.x, v.pos.z - this.dest.z) < 25) { const q = this.dest.quiet; this.dest = null; this._route(null); this.markers.remove(this._dm); this._dm = null; if (!q) this._say('nav.arrived', 'good'); }
+    if (v.edge) { v.edge = false; this._say('toast.edge', 'warn'); } this._hudMission();
+  }
+  get canFly() { return this.canMoveCar; }
   goTo(j) { const p = this.pois?.find(q => q.id === j.id), s = this.jobs.find(q => q.id === j.id)?.stages[0]; if (p && s && !this.mission) this._gps(this.nav.clearPose(s)); }
   /** one short line at a time, chosen by what the car is doing right now; each goes away when it is done */
   _coach(dt, v) {

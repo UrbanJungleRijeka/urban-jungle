@@ -141,13 +141,16 @@ function cutout(draw, w, h) {
   return sendOnce(t);
 }
 
+// The look of an old street reaches this far from the noted line and fades out over the last 20 m.
+const WORN = 26;
+
 export function createObserved(ctx, data, api, houses) {
   const byId = new Map(), originals = new Map(), T = ctx.textures;
   for (const rows of Object.values(houses)) for (const row of rows) {
     if (!byId.has(row[0])) byId.set(row[0], []);
     byId.get(row[0]).push(row);
   }
-  let things, plants, cleared, verges, covers, painted, islands, slabs, signals, shelters = [];
+  let things, plants, cleared, verges, covers, painted, islands, slabs, worn, signals, shelters = [];
   const y = (x, z) => api.height(x, z);
   // Height of the drawn ground: the 3 m grid of terrain.js, split the same way.
   const corner = new Map();
@@ -208,13 +211,14 @@ export function createObserved(ctx, data, api, houses) {
     for (const [row, old] of originals) { row[1]=old[1]; row[2]=old[2]; row[3]=old[3]; row[4]=old[4]; row[5]=old[5]; row[6]=old[6]; row[7]=old[7]; delete row.look; }
     originals.clear(); forget();
     things = new Map(); plants = new Map(); painted = new Map(); corner.clear(); mounds.made.clear(); signals = [];
-    cleared = area(32); covers = area(64); verges = area(16); islands = area(16); slabs = area(16);
+    cleared = area(32); covers = area(64); verges = area(16); islands = area(16); slabs = area(16); worn = area(32);
     shelters = (next.clear ?? []).filter(c => c[3] === 1);  // a real shelter is noted here
     for (const c of next.clear ?? []) cleared.add(c[0]-c[2], c[1]-c[2], c[0]+c[2], c[1]+c[2], c);
     for (const c of next.covers ?? []) covers.add(c[0]-c[2], c[1]-c[2], c[0]+c[2], c[1]+c[2], c);
     for (const t of next.things ?? []) {
       if (t.type === 'verge') for (let k = 1; k < t.pts.length; k++) { const [p, q] = [t.pts[k-1], t.pts[k]]; verges.add(Math.min(p[0],q[0])-2, Math.min(p[1],q[1])-2, Math.max(p[0],q[0])+2, Math.max(p[1],q[1])+2, [p, q]); }
       if (t.type === 'signal') signals.push(t);
+      if (t.type === 'worn') for (let k = 1; k < t.pts.length; k++) { const [p, q] = [t.pts[k-1], t.pts[k]]; worn.add(Math.min(p[0],q[0])-WORN, Math.min(p[1],q[1])-WORN, Math.max(p[0],q[0])+WORN, Math.max(p[1],q[1])+WORN, [p, q, t.k ?? 1]); }
       const mount = t.type === 'island'; if (!mount && (t.type !== 'patch' || ['grass','soil'].includes(t.material))) continue;
       const X = t.pts ? t.pts.map(p => p[0]) : [t.x-t.r, t.x+t.r], Z = t.pts ? t.pts.map(p => p[1]) : [t.z-t.r, t.z+t.r], o = mount ? Math.max(3.4, (t.apron ?? 0)*1.7+1) : 0;
       const at = [Math.min(...X)-o, Math.min(...Z)-o, Math.max(...X)+o, Math.max(...Z)+o];
@@ -236,7 +240,8 @@ export function createObserved(ctx, data, api, houses) {
     }
     for (const t of next.things ?? []) {
       const p = t.pts?.[0] ?? [t.x, t.z], key = tileOf(p[0], p[1]);
-      if (t.type === 'tree') { push(plants, key, { x: t.x, z: t.z, h: t.h, w: t.w, species: SPECIES[t.species] ?? 0, autumn: t.autumn }); continue; }
+      if (t.type === 'tree') { push(plants, key, { x: t.x, z: t.z, h: t.h, w: t.w, species: SPECIES[t.species] ?? 0, autumn: t.autumn, dry: t.dry }); continue; }
+      if (t.type === 'worn') continue;
       push(t.type === 'arrow' || t.type === 'signal' ? painted : things, key, t);
     }
     index();
@@ -358,8 +363,27 @@ export function createObserved(ctx, data, api, houses) {
     if (clay) clay.colorSpace = THREE.SRGBColorSpace;
     const bars = cutout((g, w, h) => { g.fillRect(w*.38, 0, w*.24, h); g.fillRect(0, h*.04, w, h*.045); g.fillRect(0, h*.88, w, h*.045); }, 32, 256);
     const mesh = cutout((g, w, h) => { g.lineWidth = 6; for (const s of [-1, 1]) for (let k = -1; k < 2; k++) { g.beginPath(); g.moveTo(s < 0 ? w : 0, k*h); g.lineTo(s < 0 ? 0 : w, (k+1)*h); g.stroke(); } }, 64, 64);
+    // Field stones of every size in pale mortar, laid by hand: no two alike, and
+    // no picture needed. A phone draws them as the stone wall it already has.
+    const rubble = m => also(m, 'rubble', f => f.replace('#include <map_fragment>', `
+      vec2 rq = vMapUv/.3*vec2(2.5,3.7); rq += (texture2D(map,vMapUv*.31).rg-.4)*vec2(.9,.7);
+      vec2 rc = floor(rq), rn = vec2(0.); float r1 = 9., r2 = 9.;
+      for (int j=-1;j<2;j++) for (int i=-1;i<2;i++) {
+        vec2 g = rc+vec2(float(i),float(j)), h = fract(sin(vec2(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3))))*43758.5453), v = g+.12+.76*h-rq;
+        float d = dot(v,v); if (d<r1) { r2 = r1; r1 = d; rn = h; } else if (d<r2) r2 = d;
+      }
+      float gap = sqrt(r2)-sqrt(r1), rpx = clamp(length(fwidth(rq)),.001,2.), seen = 1.-smoothstep(.45,1.3,rpx);
+      float body = smoothstep(.05,.17+rpx,gap), swell = seen*smoothstep(.03,.42,gap);
+      float grit = .06+.61*dot(texture2D(map,vMapUv*1.7).rgb,vec3(.57,.32,.11));
+      vec3 stone = grit*mix(.85,1.55,rn.x)*mix(vec3(1.12,1.,.83),vec3(1.02,1.,.95),rn.y)*(.82+.26*smoothstep(.05,.4,gap));
+      diffuseColor.rgb *= mix(vec3(.172,.160,.140),mix(vec3(.212,.200,.176)*(.6+.4*grit/.153),stone,body),seen);`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      { vec3 px = dFdx(-vViewPosition), py = dFdy(-vViewPosition), rx = cross(py,normal), ry = cross(normal,px); float det = dot(px,rx), hx = dFdx(swell)*.028, hy = dFdy(swell)*.028;
+        normal = normalize(abs(det)*normal-sign(det)*(hx*rx+hy*ry)); }`));
+    const stone = std('stone_wall', .5);
     return {
-      plain: std(null, 1, { roughness: .7 }), paint: std(null, 1, { roughness: .82, ...flat, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), render: std('plaster', .42), concrete: std('concrete', .4), stone: std('stone_wall', .5), brick: std('brick', .6), wood: std('planks', .55),
+      rubble: single || ctx.quality?.name === 'low' ? stone : rubble(std('rock', .3)),
+      plain: std(null, 1, { roughness: .7 }), paint: std(null, 1, { roughness: .82, ...flat, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), render: std('plaster', .42), concrete: std('concrete', .4), stone, brick: std('brick', .6), wood: std('planks', .55),
       tile: std(null, 1.15, { map: clay, roughness: .85 }), asphalt: std('asphalt_worn', .24, flat), gravel: matt(std('gravel', .4, flat)), pavers: matt(std('pavers', .4, flat)), slab: std('concrete_floor', .35, flat), grass: matt(std('grass', .35, flat)), soil: matt(std('gravel', .3, flat)),
       leaf: glow(matt(std(null, .62, { map: leaves(false), roughness: .85 })), '.18'), spray: glow(matt(std(null, .62, { map: leaves(true), alphaTest: .5, roughness: .85 })), '.3', '.1+.95*sampledDiffuseColor.r'),
       sprig: glow(matt(std(null, 1, { map: twig(), alphaTest: .45, roughness: .85 })), edge, outer), blades: glow(also(std(null, 1, { map: stalks(), alphaTest: .42, roughness: .95 }), 'up', f => f.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize(vNormal);').replace('#include <lights_physical_fragment>', DULL)), '.42'),
@@ -369,9 +393,9 @@ export function createObserved(ctx, data, api, houses) {
   }
   // Mean linear colour of each photograph. Dividing by it makes the stated
   // colour the average one, so a grey wall is not turned brown by its texture.
-  const MEAN = { tile: [.42,.42,.42], render: [.266,.255,.244], concrete: [.148,.127,.099], stone: [.25,.19,.13], brick: [.14,.077,.051], wood: [.082,.058,.044], asphalt: [.064,.042,.029],
+  const MEAN = { rubble: [.150,.145,.135], tile: [.42,.42,.42], render: [.266,.255,.244], concrete: [.148,.127,.099], stone: [.25,.19,.13], brick: [.14,.077,.051], wood: [.082,.058,.044], asphalt: [.064,.042,.029],
     gravel: [.382,.256,.148], pavers: [.14,.115,.089], slab: [.093,.094,.089], grass: [.321,.236,.106], soil: [.382,.256,.148], rock: [.153,.153,.153], blades: [.5,.5,.32], leaf: [.42,.42,.33], spray: [.5,.5,.4], sprig: [.5,.5,.38] };
-  const DEFAULT = { tile: '#a5583f', render: '#cfc8b8', concrete: '#a5a29a', stone: '#aaa496', brick: '#a0664c', wood: '#8a6a48', asphalt: '#5d5e5e', gravel: '#b0a895', pavers: '#a7a199', slab: '#aaa69c', grass: '#74744a', soil: '#8c7358', rock: '#a39d8e', blades: '#6f7f42', leaf: '#4a6331', spray: '#55703a', sprig: '#4a6331' };
+  const DEFAULT = { rubble: '#aaa496', tile: '#a5583f', render: '#cfc8b8', concrete: '#a5a29a', stone: '#aaa496', brick: '#a0664c', wood: '#8a6a48', asphalt: '#5d5e5e', gravel: '#b0a895', pavers: '#a7a199', slab: '#aaa69c', grass: '#74744a', soil: '#8c7358', rock: '#a39d8e', blades: '#6f7f42', leaf: '#4a6331', spray: '#55703a', sprig: '#4a6331' };
 
   // Leaves and stones take a moment to shape. A tile is shaped in small steps
   // between the frames, long before it is close. Until its fine version is
@@ -379,7 +403,7 @@ export function createObserved(ctx, data, api, houses) {
   // One square of a phone keeps nothing it does not show. In the distance it leaves out what is
   // too small to be seen there: low bushes, boxes, signs, bins, wires, fences.
   const single = !!ctx.regionShared, ready = new Map(), KEEP = single ? 1 : ctx.quality?.phone ? 24 : 80;
-  const SMALL = new Set(['sign', 'bin', 'wire', 'gate', 'handrail', 'mirror', 'arrow', 'hatch', 'awning', 'fence', 'signal']);
+  const SMALL = new Set(['weeds', 'sign', 'bin', 'wire', 'gate', 'handrail', 'mirror', 'arrow', 'hatch', 'awning', 'fence', 'signal']);
   const bulky = t => !SMALL.has(t.type) && (t.type === 'bush' ? Math.max(t.h ?? 1, 2*(t.r ?? 0)) >= 2.4 : t.type === 'box' || t.type === 'cylinder' ? Math.max(t.h ?? 1, t.length ?? 0, t.width ?? 0, 2*(t.r ?? 0)) >= 2 : t.type !== 'pole' || t.h >= 5);
   let jobs = [], clock = 0;
   function build(i, j, near = true) {
@@ -607,6 +631,17 @@ export function createObserved(ctx, data, api, houses) {
         }
       }
     }
+    // Tall dry grass and weeds: loose upright blades over an area, none on the road.
+    function weeds(t) {
+      if (!near) return;
+      const b = on('blades'), c = tint('blades', t.colour ?? '#9c8c58'), X = t.pts.map(p => p[0]), Z = t.pts.map(p => p[1]), x0 = Math.min(...X), z0 = Math.min(...Z), w = Math.max(...X)-x0, d = Math.max(...Z)-z0, count = Math.min(6000, Math.round(w*d*(t.many ?? 3)));
+      for (let q = 0; q < count; q++) {
+        const x = x0+w*(jitter(q, x0, 1)+.5), z = z0+d*(jitter(q, z0, 2)+.5); if (!within(t.pts, x, z)) continue;
+        const r = api.road(x, z); if (r && r.d < r.w/2+.25) continue;
+        const h = y(x, z), a = jitter(x, z, 4)*TAU, s = .26+.3*(jitter(q, 5, 3)+.5), u = Math.cos(a)*s, v = Math.sin(a)*s, tall = (t.tall ?? .5)*(.5+(jitter(z, x, 6)+.5)), g = c.map(e => e*(1+.6*jitter(x, z, 8)));
+        b.quad([x-u,h-.04,z-v], [x+u,h-.04,z+v], [x+u,h+tall,z+v], [x-u,h+tall,z-v], g, 0, 1, 0, 1); for (let e = 0; e < 4; e++) b.nor.push(0, 1, 0);
+      }
+    }
     // Broken limestone. The rock lies to the right of the line, its foot on it.
     function rock(t) {
       const smooth = t.finish === 'smooth', skin = smooth ? 'concrete' : 'rock', segs = segments(t.pts, near ? .75 : 2.2), b = on(skin), base = t.colour ?? (smooth ? '#8f8b81' : DEFAULT.rock), lean = t.lean ?? .5, rough = (t.rough ?? .5)*(smooth ? .22 : 1), back = t.back ?? 2.4, total = segs.reduce((s, q) => s+q.L, 0), high = smooth && rough < .05 && t.h > 4.5 ? calm(t.pts) : null;
@@ -725,7 +760,7 @@ export function createObserved(ctx, data, api, houses) {
       for (let v = Math.ceil((Math.min(...V)+w/2)/step)*step; v < Math.max(...V)-w/2; v += step) { const X = cut(v); for (let i = 1; i < X.length; i += 2) if (X[i]-X[i-1] > .3) strip(X[i-1], X[i], v-w/2, v+w/2); }
       if (t.outline !== false) t.pts.forEach((p, i) => { const q = t.pts[(i+1)%t.pts.length]; for (const s of segments([p, q], 1.1)) { const nx = -s.dz*.07, nz = s.dx*.07, at = (x, z) => { const r = api.road(x, z); return [x, (r && r.d < r.w/2+.6 ? r.y : seen(x, z))+.05, z]; }; b.quad(at(s.u-nx,s.v-nz), at(s.x-nx,s.z-nz), at(s.x+nx,s.z+nz), at(s.u+nx,s.v+nz), c); } });
     }
-    const special = { ivy, island, rock, barrier, canopy, arcade, board, gantry, cylinder, hatch };
+    const special = { weeds, ivy, island, rock, barrier, canopy, arcade, board, gantry, cylinder, hatch };
     let spent = 0;
     for (const t of list) {
       // One mesh stays small enough to be made within a frame.
@@ -735,8 +770,8 @@ export function createObserved(ctx, data, api, houses) {
       if (special[t.type]) { special[t.type](t); continue; }
       const c = tint('plain', t.colour);
       if (t.type === 'wall') {
-        const m = ['stone','concrete','render','brick'].includes(t.material) ? t.material : 'concrete';
-        wall(t, m, t.h, t.width ?? .28, t.colour, t.cap === false ? null : m === 'stone' ? (t.cap ? '#a5a29a' : null) : '#a9a69e');
+        const m = ['stone','rubble','concrete','render','brick'].includes(t.material) ? t.material : 'concrete';
+        wall(t, m, t.h, t.width ?? .28, t.colour, t.cap === false ? null : m === 'stone' || m === 'rubble' ? (t.cap ? '#a5a29a' : null) : '#a9a69e');
         if (t.top_h && !t.h2) fence(t.pts, t.top ?? 'bars', t.top_h, t.h + .05, t.top_colour);
       } else if (t.type === 'fence') fence(t.pts, t.style === 'rail' && t.h < 1.05 ? 'beam' : t.style ?? 'mesh', t.h, 0, t.colour);
       else if (t.type === 'handrail') fence(t.pts, 'rail', t.h ?? 1, 0, t.colour ?? '#8d9192');
@@ -770,7 +805,7 @@ export function createObserved(ctx, data, api, houses) {
       else if (t.type === 'gate') {
         const [p, q] = t.pts, L = Math.hypot(q[0]-p[0], q[1]-p[1]), dx = (q[0]-p[0])/L, dz = (q[1]-p[1])/L;
         fence([p, q], t.style === 'solid' ? 'solid' : t.style === 'wood' ? 'wood' : 'bars', t.h, .04, t.colour);
-        if (t.pillars !== false) { const m = ['stone','brick','render'].includes(t.material) ? t.material : 'concrete'; for (const v of [p, q]) { on(m).box(v[0], y(...v)-.4, v[1], .36, t.h+.62, .36, dx, dz, tint(m, t.pillar_colour)); on('concrete').box(v[0], y(...v)+t.h+.22, v[1], .46, .07, .46, dx, dz, tint('concrete')); } }
+        if (t.pillars !== false) { const m = ['stone','rubble','brick','render'].includes(t.material) ? t.material : 'concrete'; for (const v of [p, q]) { on(m).box(v[0], y(...v)-.4, v[1], .36, t.h+.62, .36, dx, dz, tint(m, t.pillar_colour)); on('concrete').box(v[0], y(...v)+t.h+.22, v[1], .46, .07, .46, dx, dz, tint('concrete')); } }
       } else if (t.type === 'pole') {
         const g = y(t.x,t.z), [dx, dz] = axis(t), k = on(t.style === 'wood' ? 'wood' : 'plain'), pc = t.style === 'wood' ? tint('wood', t.colour ?? '#75624c') : tint('plain', t.colour ?? (t.style === 'metal' ? '#8f9596' : '#a9a79f'));
         if (t.style === 'lattice') {
@@ -864,7 +899,7 @@ export function createObserved(ctx, data, api, houses) {
         if (!open) add(Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs), ring);
         ring.forEach((p, i) => { const q = ring[(i+1)%ring.length]; if (open && i === ring.length-1) return; add(Math.min(p[0],q[0]), Math.min(p[1],q[1]), Math.max(p[0],q[0]), Math.max(p[1],q[1]), [p[0], p[1], q[0]-p[0], q[1]-p[1], 0]); });
       }
-      if (['patch','wire','verge','awning','hatch','gantry','model'].includes(t.type) || t.bottom > 2.4) continue;
+      if (['patch','wire','verge','awning','hatch','gantry','model','weeds'].includes(t.type) || t.bottom > 2.4) continue;
       if (!t.pts) { const q = t.type === 'board' ? .3 : t.r ?? Math.max(t.length ?? 0, t.width ?? 0)/2; add(t.x-q, t.z-q, t.x+q, t.z+q, [t.x, t.z, 0, 0, q]); continue; }
       for (const s of segments(t.pts, 8)) add(Math.min(s.x,s.u), Math.min(s.z,s.v), Math.max(s.x,s.u), Math.max(s.z,s.v), [s.x, s.z, s.u-s.x, s.v-s.z, 0]);
     }
@@ -889,6 +924,8 @@ export function createObserved(ctx, data, api, houses) {
     },
     plants: key => plants.get(key) ?? [], blocked, cleared: (x, z) => inside(cleared, x, z), sheltered: (x, z) => shelters.some(c => Math.hypot(c[0]-x, c[1]-z) < c[2]), covered: (x, z) => inside(covers, x, z),
     painted: key => painted.get(key) ?? [], get signals() { return signals; },
+    // How old the surface of the street is, 0 to 1. It fades out along the way.
+    aged: (x, z) => { let k = 0; for (const [[a,b], [c,d], v] of worn.at(x, z)) { const u = c-a, w = d-b, t = Math.max(0, Math.min(1, ((x-a)*u+(z-b)*w)/(u*u+w*w || 1))), e = Math.max(0, Math.min(1, (WORN-Math.hypot(a+u*t-x, b+w*t-z))/20)); k = Math.max(k, v*e*e*(3-2*e)); } return k; },
     // What borders the carriageway here: null (as generated), 'none' or 'gravel'.
     verge: (x, z) => {
       for (const t of islands.at(x, z)) { const m = mounds.get(t); if (m.ring.some(p => Math.hypot(p[0]-x, p[1]-z) < m.reach) || within(m.ring, x, z)) return 'none'; }

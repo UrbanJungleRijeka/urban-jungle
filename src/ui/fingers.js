@@ -9,13 +9,13 @@ const has = (r, x, y) => r && x >= r.x && x < r.x + r.w && y >= r.y && y < r.y +
 
 export class Fingers {
   /** pads: { gas, brake, hand } each { x, y, w, h } in css px */
-  constructor() { this.pow = POW; this.pads = {}; this.ids = new Map(); this.out = { s: 0, thr: 0, brk: 0, hand: 0 }; this.wheel = null; }
+  constructor() { this.pow = POW; this.pads = {}; this.ids = new Map(); this.out = { s: 0, thr: 0, brk: 0, hand: 0 }; this.wheel = null; /** the helicopter: the left thumb also goes up and down (out.v) */ this.air = false; }
   get any() { return this.ids.size > 0; }
-  steerDown(id, x, y) { if (this.wheel) return false; this.wheel = { id, x0: x, y0: y, x }; this.ids.set(id, 'wheel'); return true; }
+  steerDown(id, x, y) { if (this.wheel) return false; this.wheel = { id, x0: x, y0: y, x, y }; this.ids.set(id, 'wheel'); return true; }
   pedalDown(id, x, y) { this.ids.set(id, { on: this._pad(x, y) ?? 'gas', x, y }); }
   move(id, x, y) {
     const f = this.ids.get(id); if (!f) return;
-    if (f === 'wheel') { const w = this.wheel; w.x = x; if (x - w.x0 > REACH) w.x0 = x - REACH; else if (x - w.x0 < -REACH) w.x0 = x + REACH; return; }   // the rail follows a thumb that went too far: the way back starts at once
+    if (f === 'wheel') { const w = this.wheel; w.x = x; w.y = y; if (this.air) { if (y - w.y0 > REACH) w.y0 = y - REACH; else if (y - w.y0 < -REACH) w.y0 = y + REACH; } if (x - w.x0 > REACH) w.x0 = x - REACH; else if (x - w.x0 < -REACH) w.x0 = x + REACH; return; }   // the rail follows a thumb that went too far: the way back starts at once
     f.x = x; f.y = y; f.on = this._pad(x, y) ?? f.on;   // a thumb may slide from one pedal to the next; beside them it keeps the last one
   }
   up(id) { if (this.ids.get(id) === 'wheel') this.wheel = null; this.ids.delete(id); }
@@ -27,6 +27,7 @@ export class Fingers {
   read(dt) {
     const o = this.out, w = this.wheel, want = { gas: 0, brake: 0, hand: 0 };
     for (const f of this.ids.values()) if (f !== 'wheel') { const r = this.pads[f.on]; want[f.on] = Math.max(want[f.on], f.on === 'hand' || !r ? 1 : pedal((r.y + r.h - f.y) / r.h)); }
+    if (this.air) o.v = w ? -curve((w.y - w.y0) / REACH, 1.2) : 0; else if (o.v !== undefined) delete o.v;
     o.s = w ? curve((w.x - w.x0) / REACH, this.pow) : toward(o.s, 0, BACK * dt);
     o.thr = toward(o.thr, want.gas, (want.gas < o.thr ? LIFT : PRESS) * dt); o.brk = toward(o.brk, want.brake, (want.brake < o.brk ? LIFT : PRESS) * dt); o.hand = want.hand; return o;
   }

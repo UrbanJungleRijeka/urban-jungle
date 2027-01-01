@@ -276,6 +276,9 @@ function draw(row,api,solids,marks,props) {
 
 export function createControls(ctx,data,api,roads,solids) {
   for(const row of data.paint) roads.setPaint(...row);
+  // For the moving traffic (src/life): where it has to stop.
+  const rules=ctx.roadRules??=new Map();
+  for(const [k,rows] of Object.entries(data.tiles)) { const l=rows.filter(r=>/^(lights|zebra|bus|stop|give_way)$/.test(r[0])); if(l.length) rules.set(k,l); }
   const {map,objects,paintMat,clock}=once(ctx,'controls',()=>{
   const map=symbols();
   const objects=new THREE.MeshStandardMaterial({map,vertexColors:true,side:THREE.DoubleSide,alphaTest:.45,roughness:.65});

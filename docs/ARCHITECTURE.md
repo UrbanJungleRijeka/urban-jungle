@@ -1,6 +1,6 @@
 # Urban Jungle: Rijeka. Module contract
 
-Modern three.js (0.187, WebGL2) remake of the 2005 Croatian driving game "Urban Jungle". v1 = Rijeka city centre, true 1:1 scale, no other cars, no people, one car with one interior.
+Modern three.js (0.187, WebGL2) remake of the 2005 Croatian driving game "Urban Jungle". v1 = Rijeka city centre, true 1:1 scale, one car with one interior. Since then: the region around it, a helicopter, other players, and traffic and people in free roam (`LIFE.md`).
 
 ## World frame
 1 unit = 1 m. **x = east, y = up, z = SOUTH** (north is -z). Origin 45.3275 N 14.4425 E (just NW of Korzo). Extents x -1370..1370, z -832..776. Sea level y = 0.
@@ -36,6 +36,7 @@ docs/map_overview.png is the map (north up, 1 px = 1 m, px = x+1370, z+832). doc
 | world/props.js | trees, lamps, signals, signs, bus stops, boats, cranes; `signals`: array `{x,y,z,edge,s,stopDir:{x,z},state()->'red'|'yellow'|'green'|'redyellow'}` |
 | vehicle/physics.js | `state` (below), `reset({x,z,heading}?)`, `spec` |
 | vehicle/car.js | `group`, `interior`, `setLights`, exterior + interior meshes |
+| vehicle/heli.js, heli_model.js, heli_view.js | the helicopter of free roam, loaded when somebody chooses it (Esc, Vehicle). `vehicle.fly()` answers ok, roof or no; `vehicle.land()` puts the car on the nearest road; `vehicle.flight` is null in the car. While it flies it writes `vehicle.state` itself (`flying`, `alt`, `climb`, `landed`), the car's two lamps are the landing light. `vehicle.reset()` always ends the flight. Sound: audio/rotor.js |
 | vehicle/cameras.js | `set(name)`, `next()`, `mode`: cockpit, hood, chase, far, orbit/photo |
 | vehicle/input.js | `state {throttle,brake,steer,handbrake,clutch,shiftUp,shiftDown,lookX,lookY}`, `override(obj|null)`, `onAction(name,fn)`; keyboard, gamepad; emits `action` events |
 | audio/audio.js | WebAudio synthesis: engine, tyres, wind, rain, horn, impact, UI, city ambience |

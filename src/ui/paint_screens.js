@@ -8,7 +8,7 @@ export const SETS = {
   drive: { rows: ['drive', 'gearbox', 'assists', 'steerHelp', 'lineHelp', 'driftHelp', 'gentleBrake', 'rumble', 'rules'], more: ['neviaFull', 'unlockAll', 'ghost'] },
   pic: { rows: ['quality', 'fov', 'motionBlur', 'reducedMotion', 'lookIntoTurn', 'time', 'weather'], more: ['dynamicRes', 'msaa', 'lookSens', 'invertLook', 'freezeTime'] },
   sound: { rows: ['volume.master', 'volume.engine', 'volume.world', 'volume.ui', 'volume.music', 'radio'], more: [] },
-  show: { rows: ['lang', 'units', 'uiscale', 'hudscale', 'minimap', 'others', 'routeline', 'colors', 'contrast'], more: [] },
+  show: { rows: ['lang', 'units', 'uiscale', 'hudscale', 'minimap', 'life', 'others', 'routeline', 'colors', 'contrast'], more: [] },
 };
 export const SET_TABS = Object.keys(SETS);
 

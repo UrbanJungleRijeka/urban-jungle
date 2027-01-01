@@ -1,0 +1,88 @@
+// Draws the moving traffic: the shapes and the paint of the parked cars (props/vehicles), with turning wheels, burning lamps and a soft change between the detail levels.
+// The vertex data is the one that is on the card already; only a few numbers per car are new.
+import * as THREE from 'three';
+import { material } from '../world/props/vehicles/index.js'; import { MIRROR_LAYER } from '../vehicle/model/mirrors.js';
+import { TYPES } from './traffic.js';
+const NOISE = 'fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715))))', clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+
+/** number plates and lettering: the pictures that the parked cars have on the card, asked for from their own material (props/vehicles stays as it is: the finished props for phones belong to its exact text) */
+function pictures(ctx) { const s = { uniforms: {}, vertexShader: '', fragmentShader: '' }; ctx.mods.props.pools.find(p => p.name === 'veh_hatch').material.onBeforeCompile(s, ctx.renderer); return { map: s.uniforms.tPlate.value, sign: s.uniforms.tSign.value }; }
+/** the paint of the parked cars, plus: aWheel = half wheelbase, radius, inner side of the wheels, angle; aRun = share that shows (below 0: the other share), brake, blinkers (1 left, 2 right, 3 both), lights */
+function paint(ctx, glass) {
+  const { map, sign } = pictures(ctx), m = material(ctx, map, glass, glass ? null : sign, false), base = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (s, r) => {
+    base(s, r); const turn = (y, z) => `if (rollW > .5) { float rc = cos(aWheel.w), rs = sin(aWheel.w); ${y} }`;
+    s.vertexShader = 'attribute vec4 aWheel, aRun; varying vec4 vRun; float rollW, rollM;\n' + s.vertexShader
+      .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>\n rollM = floor(aWheel.z * .1) * .01 - 5.; { vec2 rq = vec2(position.y - aWheel.y, abs(position.z - rollM) - aWheel.x); float rk = aMat.w * 127.5; rollW = abs(position.x) > mod(aWheel.z, 10.) && dot(rq, rq) < aWheel.y * aWheel.y * 1.03 && (rk < .5 || abs(rk - 3.) < .4) ? 1. : 0.; } ${turn('objectNormal.yz = vec2(objectNormal.y * rc + objectNormal.z * rs, objectNormal.z * rc - objectNormal.y * rs);')}`)
+      .replace('#include <begin_vertex>', `#include <begin_vertex>\n vRun = aRun; ${turn('vec2 rh = vec2(aWheel.y, rollM + sign(position.z - rollM) * aWheel.x), rp = transformed.yz - rh; transformed.yz = rh + vec2(rp.x * rc + rp.y * rs, rp.y * rc - rp.x * rs);')}`);
+    s.fragmentShader = 'varying vec4 vRun;\n' + s.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>\n if (abs(vRun.x) < .997) { float h = ${NOISE}; if (vRun.x > 0. ? h >= vRun.x : h < -vRun.x) discard; }`);
+    if (!glass) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      if (vMat.w > 3.5) { bool hd = vMat.w < 4.5; float out1 = smoothstep(.26, .32, vQ.x), bl = vL.x < 0. ? mod(vRun.z, 2.) : floor(vRun.z * .5 + .01), core = .35 + .65 * exp(-18. * dot(vQ - vec2(.14, .05), vQ - vec2(.14, .05)));
+        totalEmissiveRadiance += hd ? vec3(1., .95, .84) * (.55 + (1.6 + 5. * uNight) * vRun.w) * core * (1. - out1 * .8) : vec3(1., .035, .02) * (vRun.w * (.25 + .55 * uNight) + 2.6 * vRun.y);
+        totalEmissiveRadiance = mix(totalEmissiveRadiance, vec3(3.2, 1.15, .06), bl * (hd ? out1 : smoothstep(.2, .3, vQ.x))); }`);
+  };
+  m.customProgramCacheKey = () => `${key}-life2`; m.name = glass ? 'traffic glass' : 'traffic'; return m;
+}
+
+/** the parked buses say GARAŽA in small lit bars (vehicles/bus.js); one that drives along shows its line instead. Only these bars are exchanged */
+const GLYPH = { 2: ['11110', '00001', '01110', '10000', '11111'], T: ['11111', '00100', '00100', '00100', '00100'], R: ['11110', '10001', '11110', '10010', '10001'], S: ['01111', '10000', '01110', '00001', '11110'], A: ['01110', '10001', '11111', '10001', '10001'], ' ': [] };
+function lineSign(geo, text = '2 TRSAT') {
+  const P = geo.attributes.position, C = geo.attributes.color, I = geo.index; if (!P?.array?.length || !C?.array?.length || !I?.array?.length || !I.getX) return geo; /* phones: the shapes are only on the card, there the sign stays */ const lit = i => P.getY(i) > 2.4 && P.getY(i) < 2.72 && C.getX(i) > 0.5 && C.getY(i) > 0.1 && C.getY(i) < 0.75 && C.getZ(i) < 0.08, keep = [], bars = []; for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if (t.every(lit)) bars.push(t); else keep.push(...t); } if (bars.length < 20) return geo;
+  const px = 0.031, e = px * 0.42, L = []; let u = text.length * px * 3 - px / 2; for (const ch of text) { GLYPH[ch].forEach((row, j) => { for (let i = 0; i < 5; i++) { if (row[i] !== '1') continue; let k = i; while (row[k + 1] === '1') k++; L.push([u - k * px - e, u - i * px + e, 2.595 - j * px]); i = k; } }); u -= px * 6; }
+  const off = (i, x, y) => Math.abs(P.getY(i) - y) * 10 + Math.abs(Math.abs(P.getX(i)) - Math.abs(x)); // the front leans and bends: depth from the same row, as far from the middle
+  const all = [...new Set(bars.flat())], t = bars[0], face = Math.sign((P.getX(t[1]) - P.getX(t[0])) * (P.getY(t[2]) - P.getY(t[0])) - (P.getX(t[2]) - P.getX(t[0])) * (P.getY(t[1]) - P.getY(t[0]))), n = P.count, g = new THREE.BufferGeometry(), from = L.flatMap(([a, b, y]) => [[a, y - e], [b, y - e], [b, y + e], [a, y + e]].map(([x, h]) => [x, h, all.reduce((m, i) => off(i, x, h) < off(m, x, h) ? i : m, all[0])]));
+  for (const [k, v] of Object.entries(geo.attributes)) { if (k === 'aux' || k === 'aFade' || v.isInterleavedBufferAttribute) continue; const w = v.itemSize, A = new v.array.constructor((n + from.length) * w); A.set(v.array.subarray(0, n * w)); from.forEach(([, , i], j) => A.set(v.array.subarray(i * w, i * w + w), (n + j) * w)); const q = new THREE.BufferAttribute(A, w, v.normalized); q.gpuType = v.gpuType; g.setAttribute(k, q); if (k === 'position') from.forEach(([x, y], j) => { q.setX(n + j, x); q.setY(n + j, y); q.setZ(n + j, q.getZ(n + j) + Math.sign(q.getZ(n + j)) * 0.003); }); }
+  L.forEach((_, j) => { const o = n + j * 4; keep.push(...(face > 0 ? [o, o + 1, o + 2, o, o + 2, o + 3] : [o, o + 2, o + 1, o, o + 3, o + 2])); }); g.setIndex(keep); return g;
+}
+
+export class CarsView {
+  constructor(ctx, most) {
+    this.ctx = ctx; const q = ctx.quality, PH = q.phone === true, P = new Map(ctx.mods.props.pools.map(p => [p.name, p])); this.most = most; this.kinds = {}; this.group = new THREE.Group(); this.group.name = 'promet'; const mat = this.mat = paint(ctx, false), pane = this.pane = paint(ctx, true), cast = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+    // where one shape hands over to the next, in metres; per number of shapes that this quality has
+    const K = PH ? 0.62 : q.name === 'low' ? 0.6 : q.name === 'medium' ? 0.8 : 1; this.steps = n => [5.5, 19, 46].slice(-(n - 1)).map(d => d * K); this.shadeFar = PH ? 70 : 140;
+    for (const [name, T] of Object.entries(TYPES)) {
+      const src = P.get('veh_' + name), gl = P.get(`veh_${name}_glass`), sh = P.get(`veh_${name}_cast`); if (!src?.lods?.[0]?.geo) continue; const most = name === 'bus' || name === 'van' || name === 'transit' || name === 'old' ? Math.min(12, this.most) : this.most;
+      const run = () => ({ aux: new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), aWheel: new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4), aRun: new THREE.InstancedBufferAttribute(new Float32Array(most * 4), 4) });
+      const mesh = (geo, m, extra) => { const g = new THREE.BufferGeometry(); for (const [k, v] of Object.entries(geo.attributes)) if (k !== 'aux' && k !== 'aFade') g.setAttribute(k, v); g.setIndex(geo.index); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 7); for (const k in extra) { extra[k].setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, extra[k]); } const o = new THREE.InstancedMesh(g, m, most); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.count = 0; o.visible = false; o.name = 'traffic ' + name; this.group.add(o); return { o, ...extra, n: 0, most }; };
+      const K1 = this.kinds[name] = { T, lods: src.lods.map(l => mesh(name === 'bus' ? lineSign(l.geo) : l.geo, mat, run())), glass: gl && mesh(gl.lods[0].geo, pane, run()), cast: sh && mesh(sh.lods[0].geo, cast, {}) }; K1.cut = this.steps(K1.lods.length);
+      for (const l of [...K1.lods, ...(K1.glass ? [K1.glass] : [])]) { l.o.receiveShadow = l !== K1.glass; if (q.mirror) l.o.layers.enable(MIRROR_LAYER); } if (K1.cast) { K1.cast.o.castShadow = true; K1.cast.o.layers.mask = 7 << 20; } if (K1.glass) K1.glass.o.renderOrder = 2;
+    }
+    this._road(); this._glare(); this.M = new THREE.Matrix4(); ctx.scene.add(this.group); ctx.warm?.add?.(this.group);
+  }
+  /** one sheet per car on the road: the shade under it, and the light of its lamps in front and behind */
+  _road() {
+    const g = new THREE.PlaneGeometry(1, 1, 1, 6).rotateX(-Math.PI / 2), n = this.most; this.rB = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); this.rC = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aSize', this.rB); g.setAttribute('aRun', this.rC);
+    const m = new THREE.ShaderMaterial({ uniforms: { uNight: this.ctx.shared.uNight, uWet: this.ctx.shared.uWet }, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -12, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor,
+      vertexShader: `attribute vec4 aSize, aRun; uniform float uNight; varying vec2 vQ; varying vec4 vS, vR; varying float vF; void main(){ vS = aSize; vR = aRun; float lit = step(.02, aRun.w * uNight), a = aSize.y + mix(.7, 17., lit), b = aSize.z + mix(.7, 3.5, max(lit, step(.05, aRun.y * uNight))); vec3 p = vec3(position.x * (aSize.x * 2. + mix(1.4, 7.5, lit)), .02, mix(-a, b, position.z + .5)); vQ = p.xz; vec4 q = modelViewMatrix * instanceMatrix * vec4(p, 1.); vF = smoothstep(150., 90., -q.z); q.xyz *= 1. - .02 / max(-dot(q.xyz, normalize((modelViewMatrix * vec4(0., 1., 0., 0.)).xyz)), .4); gl_Position = projectionMatrix * q; if (vF <= 0.) gl_Position = vec4(2., 2., 2., 1.); }`,
+      fragmentShader: `uniform float uNight, uWet; varying vec2 vQ; varying vec4 vS, vR; varying float vF; void main(){ vec2 a = vec2(abs(vQ.x), vQ.y), c = vec2(0., (vS.z - vS.y) * .5), h = vec2(vS.x, (vS.z + vS.y) * .5) - .26; float e = 1. - smoothstep(0., .62, length(max(abs(a - c) - h, 0.))), w = length(max(abs(vec2(a.x - vS.x + .13, abs(a.y) - vS.w)) - vec2(.08, .06), 0.)), k = max(0., 1. - w / .13), dark = min(.88, 1. - (1. - .62 * e * sqrt(e)) * (1. - .75 * k * k)) * (1. - .3 * uNight);
+        float z = -vQ.y - vS.y, L = 0.; if (z > -.3) { float r = .55 + z * .17, x1 = (vQ.x - vS.x * .7) / r, x2 = (vQ.x + vS.x * .7) / r; L = (exp(-x1 * x1) + exp(-x2 * x2)) * smoothstep(.2, 3.2, z) * exp(-z * .16) * smoothstep(17., 11., z); }
+        float t = vQ.y - vS.z, T = t > -.3 ? exp(-vQ.x * vQ.x / (vS.x * vS.x * .8)) * smoothstep(-.3, .5, t) * smoothstep(3.4, .4, t) : 0.; float wet = 1. - .45 * uWet;
+        vec3 add = uNight * wet * (vec3(1., .90, .70) * .34 * L * vR.w + vec3(1., .05, .03) * T * (.010 * vR.w + .050 * vR.y)); gl_FragColor = vec4(add, dark) * vF * vR.x;\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}` });
+    const o = this.road = new THREE.InstancedMesh(g, m, n); o.instanceMatrix.setUsage(THREE.DynamicDrawUsage); o.frustumCulled = false; o.count = 0; o.renderOrder = 1; o.name = 'traffic road'; this.group.add(o);
+  }
+  /** the glow round the lamps, which at night is all that one sees of a car far away */
+  _glare() {
+    const g = new THREE.BufferGeometry(), P = [], C = [], I = []; for (const [i, [x, f]] of [[-1, -1], [1, -1], [-1, 1], [1, 1]].entries()) { for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { P.push(x, 0, f); C.push(u, v); } I.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3); }
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(C, 2)); g.setIndex(I); g.setAttribute('aSize', this.rB); g.setAttribute('aRun', this.rC); this.gH = new THREE.InstancedBufferAttribute(new Float32Array(this.most), 1).setUsage(THREE.DynamicDrawUsage); g.setAttribute('aHigh', this.gH);
+    const m = new THREE.ShaderMaterial({ uniforms: { uNight: this.ctx.shared.uNight, uRain: this.ctx.shared.uRain }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: `attribute vec4 aSize, aRun; attribute float aHigh; uniform float uNight, uRain; varying vec2 vU; varying vec3 vC; void main(){ vU = uv; bool head = position.z < 0.; vec3 p = vec3(position.x * aSize.x * .74, aHigh * (head ? 1. : 1.22), head ? -aSize.y - .03 : aSize.z + .03); vec4 q = modelViewMatrix * instanceMatrix * vec4(p, 1.); vec3 f = normalize((modelViewMatrix * instanceMatrix * vec4(0., 0., head ? -1. : 1., 0.)).xyz); float c = max(0., dot(f, normalize(-q.xyz))), d = -q.z, k = head ? aRun.w * (.08 + uNight) : aRun.w * .3 * uNight + aRun.y * (.10 + .75 * uNight);
+        k *= smoothstep(0., .35, c) * (head ? .35 + .65 * c * c * c : 1.) * smoothstep(420., 260., d) * smoothstep(1.5, 6., d) * abs(aRun.x); float s = (head ? .30 : .20) * (1. + .5 * uRain) + d * .0045; vC = (head ? vec3(1., .92, .76) * 1.5 : vec3(1., .06, .03) * 1.1) * k; q.xy += uv * s; q.z += .12; gl_Position = k < .004 || q.z > -.2 ? vec4(2., 2., 2., 1.) : projectionMatrix * q; }`,
+      fragmentShader: 'varying vec2 vU; varying vec3 vC; void main(){ float r = length(vU), g = max(0., 1. - r); gl_FragColor = vec4(vC * (g * g * g * .55 + smoothstep(.22, .05, r) * .9), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' });
+    const o = this.glare = new THREE.InstancedMesh(g, m, this.most); o.instanceMatrix = this.road.instanceMatrix; o.frustumCulled = false; o.count = 0; o.renderOrder = 6; o.name = 'traffic lamps'; this.group.add(o);
+  }
+  /** cars as traffic.js keeps them. night 0…1, wet: lamps also burn in rain */
+  fill(cars, eye, night, dim, time) {
+    const M = this.M, e = M.elements, all = this.all ??= Object.values(this.kinds).flatMap(k => [...k.lods, k.glass, k.cast]).filter(Boolean); for (const m of all) m.n = 0; let n = 0; const lit = clamp(0.25 + Math.max(night * 2, dim)), on = time % 0.72 < 0.4 ? 1 : 0;
+    const put = (m, c, f) => { const i = m.n; if (i >= m.most) return; m.n++; m.o.instanceMatrix.array.set(e, i * 16); if (!m.aux) return; const T = c.T, van = c.name === 'transit' || c.name === 'van'; const A = m.aux.array, W = m.aWheel.array, R = m.aRun.array, k = i * 4; A[k] = c.plate + (van && c.seed < 0.55 ? 1000 * (1 + (c.seed * 1000 | 0) % 8 + (c.name === 'van' ? 16 : 0)) : c.seed > 0.4 ? 100 : 0); A[k + 1] = c.dirt; A[k + 2] = c.tint; A[k + 3] = -c.steer; W[k] = T.ax; W[k + 1] = T.R; W[k + 2] = T.w - (c.name === 'bus' ? 0.32 : 0.26) + 10 * Math.round(((T.mid ?? 0) + 5) * 100); W[k + 3] = c.spin; R[k] = f; R[k + 1] = c.brake; R[k + 2] = on * (c.blink === 2 ? 3 : c.blink < 0 ? 1 : c.blink > 0 ? 2 : 0); R[k + 3] = lit; };
+    for (const c of cars) {
+      const K = this.kinds[c.name]; if (!K || c.fade <= 0) continue; let fx = c.x - c.rx, fy = c.y - c.ry, fz = c.z - c.rz; const l = Math.hypot(fx, fy, fz) || 1; fx /= l; fy = fy / l - c.pitch; fz /= l; const h = Math.hypot(fx, fz) || 1, rl = c.or + c.roll; let rx = -fz / h, rz = fx / h; const ry = rl, ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx; // right x forward
+      e[0] = rx; e[1] = ry; e[2] = rz; e[4] = ux; e[5] = uy; e[6] = uz; e[8] = -fx; e[9] = -fy; e[10] = -fz; e[12] = (c.x + c.rx) / 2; e[13] = (c.y + c.ry) / 2; e[14] = (c.z + c.rz) / 2; e[15] = 1; e[3] = e[7] = e[11] = 0; if (c.T.mid) { e[12] += fx * c.T.mid; e[13] += fy * c.T.mid; e[14] += fz * c.T.mid; }
+      const d = Math.hypot(e[12] - eye.x, e[13] + 1 - eye.y, e[14] - eye.z), cut = K.cut; let i = 0; while (i < cut.length && d > cut[i]) i++; const b = cut[i], near = b && d > b * 0.86 ? (d - b * 0.86) / (b * 0.14) : 0; if (near > 0.01 && c.fade > 0.99) { put(K.lods[i], c, 1 - near); put(K.lods[i + 1], c, -(1 - near)); } else put(K.lods[i], c, c.fade);
+      if (K.glass) { const G = cut.at(-1); const g = i < cut.length - (cut.length > 1 ? 1 : 0) ? 1 : 0; if (g && d < G) put(K.glass, c, c.fade * clamp((cut[Math.max(0, cut.length - 2)] - d) / 2 + 1)); }
+      if (K.cast && d < 75 && c.fade > 0.5) put(K.cast, c, 1);
+      if (d < (night > 0.05 ? 420 : this.shadeFar) && n < this.most) { this.road.instanceMatrix.array.set(e, n * 16); const k = n * 4, B = this.rB.array, C = this.rC.array; B[k] = c.T.w; B[k + 1] = c.T.zf - (c.T.mid ?? 0); B[k + 2] = c.T.zr + (c.T.mid ?? 0); B[k + 3] = c.T.ax; C[k] = c.fade; C[k + 1] = c.brake; C[k + 2] = 0; C[k + 3] = lit; this.gH.array[n] = c.name === 'bus' ? 0.78 : c.T.R * 2 + 0.05; n++; }
+    }
+    for (const m of all) { m.o.count = m.n; m.o.visible = m.n > 0; if (!m.n) continue; const w = (a, k) => { a.clearUpdateRanges(); a.addUpdateRange(0, m.n * k); a.needsUpdate = true; }; w(m.o.instanceMatrix, 16); if (m.aux) { w(m.aux, 4); w(m.aWheel, 4); w(m.aRun, 4); } }
+    this.road.count = this.glare.count = n; this.road.visible = n > 0; this.glare.visible = n > 0; for (const a of [this.road.instanceMatrix, this.rB, this.rC, this.gH]) { a.clearUpdateRanges(); a.addUpdateRange(0, n * a.itemSize); a.needsUpdate = true; }
+  }
+}

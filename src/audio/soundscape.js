@@ -155,7 +155,7 @@ export class Soundscape {
     const play = step > 0 && !st.paused, menu = !st.started; this.fade.game.set(play ? 1 : 0); this.fade.amb.set(play ? 1 : menu ? 0.5 : 0); this.vol.music.set(play && this.radio ? this.musicVol * (this.view === 'cockpit' ? 1 : ctx.arcade?.active ? 3.2 : this.view === 'hood' ? 0.4 : 0.22) : 0);
     if (this.ui0) { this.cue(this.ui0.name, this.ui0.prio ? 1 : 0.5); this.ui0 = null; }
     this._ear(cam); if (play || menu) this.ambience.update(dt, now);
-    if (!play) { if (this.horn.on) this._horn(false); return; }
+    this._street(play, dt); if (!play) { if (this.horn.on) this._horn(false); return; }
     // ---- camera
     const mode = ctx.mods.cameras?.mode ?? 'chase', view = this.view = mode === 'cockpit' ? 'cockpit' : mode === 'hood' ? 'hood' : 'out', M = VIEWS[view]; let near = 1;
     if (view === 'out' && s?.pos) { const dx = s.pos.x - cam.position.x, dy = s.pos.y - cam.position.y, dz = s.pos.z - cam.position.z, d = Math.hypot(dx, dy, dz) || 1, e = cam.matrixWorld.elements, side = (dx * e[0] + dy * e[1] + dz * e[2]) / d; near = 1 / (1 + Math.max(0, d - 6) / 13); this._pan(side * 0.55 * clamp(d / 5)); } else this._pan(0);
@@ -164,6 +164,8 @@ export class Soundscape {
     V.windLP.set(M.windLP); V.wind.set(M.wind * (view === 'out' ? 0.6 + 0.4 * near : 1) * (s?.profile === 'real' ? 1 + 0.35 * clamp((sp - 15) / 30) : 1)); P.a_air.set(sp * (view === 'out' ? 0.7 : 1)); P.a_bura.set(bura * (1 - 0.85 * cover)); P.a_rain.set(rain * (1 - 0.9 * roof)); P.a_roof.set(rain * (1 - roof)); V.rain.set(M.rain); V.roof.set(M.roof); V.rainLP.set(view === 'cockpit' ? 1500 : 11000);
     V.amb.set(M.amb * (1 - 0.8 * cover)); V.ambLP.set(lerp(M.ambLP, 500, cover)); V.cabin.set(M.cabin); V.hitLP.set(M.hitLP); V.radLP.set(view === 'cockpit' || ctx.arcade?.active ? 9000 : 700);
     if (!s) { V.ex.set(0); V.in.set(0); V.roll.set(0); V.sq.set(0); return; }
+    if (s.flying) { for (const k of ['ex', 'in', 'roll', 'sq']) V[k].set(0); this.scr.k.set(0); if (this.horn.on) this._horn(false); last.has = false; last.gear = 0; if (!this.rotor && this.Rotor) this.rotor = new this.Rotor(this); else if (!this.Rotor && !this.rotorAsk) this.rotorAsk = import('./rotor.js').then(m => { this.Rotor = m.Rotor; }).catch(e => console.warn('[audio] rotor', e)); this.rotor?.set(s, view === 'out' ? 1 / (1 + Math.max(0, Math.hypot(s.pos.x - cam.position.x, s.pos.y - cam.position.y, s.pos.z - cam.position.z) - 12) / 30) : 1, view === 'cockpit'); return; }
+    if (this.rotor) { this.rotor.stop(); this.rotor = null; }
     // ---- engine
     const ign = s.ignition !== false && !s.inWater; if (ign !== last.ign) { if (ign) { if (last.ign === null || !st.started) { this.runAt = now + (last.ign === null && !ctx.auto ? 0.95 : 0.55); } else this.runAt = now + 0.72; if (!ctx.auto || last.ign === false) { if (last.ign === null) this.play('door', this.cabin, { gain: 0.8 }); this.play('starter', this.cabin, { gain: 0.5, delay: last.ign === null ? 0.35 : 0 }); this.play('starter', this.hit, { gain: 0.1, delay: last.ign === null ? 0.35 : 0 }); this.flare = 1; } } last.ign = ign; }
     const running = ign && now >= this.runAt; if (running && this.flare > 0) this.flare = Math.max(0, this.flare - step * 1.5);
@@ -234,6 +236,12 @@ export class Soundscape {
     }
   }
   _pan(x) { const y = Math.abs(x - (this._px ?? 0)) > 0.01 ? x : this._px ?? 0; if (y !== this._px) { this._px = y; this.pan.pan.setTargetAtTime(y, this.ac.currentTime, 0.08); this.wpan.pan.setTargetAtTime(y * 0.7, this.ac.currentTime, 0.08); } }
+  /** the traffic around: its own file, fetched when there is some */
+  _street(play, dt) {
+    const T = this.ctx.mods.life?.traffic, on = play && T && this.ctx.mods.life.here && T.cars.length > 0; if (T && !on) T.horns.length = 0; if (!on) { if (this.street && this.streetOn) this.street.quiet(); this.streetOn = false; return; } this.streetOn = true;
+    if (!this.street) { T.horns.length = 0; if (!this.streetAsk) this.streetAsk = import('./street.js').then(m => { this.street = new m.Street(this, this.ctx.quality.phone ? 2 : 4); }).catch(e => console.warn('[audio] street', e)); return; }
+    if ((this.streetT = (this.streetT ?? 0) - dt) < 0) { this.street.update(T.cars, this.ctx.camera, 0.05); this.streetT = 0.05; } for (const c of T.horns.splice(0)) if (!c.gone && Math.hypot(c.x - this.ctx.camera.position.x, c.z - this.ctx.camera.position.z) < 90) this.street.horn(c);
+  }
   _horn(on) {
     const h = this.horn, ac = this.ac, t = ac.currentTime; h.on = on; h.g.set(on ? 0.3 : 0, on ? 0.012 : 0.03); if (!on) { h.osc?.forEach(o => o.stop(t + 0.3)); h.osc = null; return; }
     h.osc = [415, 523].map((f, i) => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * 0.97, t); o.frequency.setTargetAtTime(f, t, 0.02); o.detune.value = i * 4; o.connect(h.dest); o.start(t); return o; });

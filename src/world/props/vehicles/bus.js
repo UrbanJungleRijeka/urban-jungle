@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { raw, at, xform, rbox, sweep, circle } from '../../../vehicle/model/sdf.js';
 
 const W = 2.55, H = 3.05, L = 12, HW = W / 2, RF = 0.30, RR = 0.16, AX = [-3.35, 2.6], WR = 0.48, ARCH = 0.59, Y0 = 0.30, BELT = 1.34, TOP = 2.66;
-const TINT = 'tint', WHITE = 0xe6e4dd, FRAME = 0x0b0c0e, GLASS = 0x10161a, SEAT = 0x030405, RUBBER = 0x141517, GREY = 0x1c1d20;
+const TINT = 'tint', CREAM = 0xe6dfcd /* the city's buses: orange up to the windows, cream white from there on */, FRAME = 0x0b0c0e, GLASS = 0x10161a, SEAT = 0x030405, RUBBER = 0x141517, GREY = 0x1c1d20;
 const A = HW - RF, QF = RF * Math.PI / 2, QR = RR * Math.PI / 2, SIDE = L - RF - RR, UM = A + QF + SIDE + QR + (HW - RR);
 const uS = z => A + QF + z + L / 2 - RF, uR = x => UM - x;
 /** point and normal of the outline at u, seen from above */
@@ -52,8 +52,8 @@ function build(d) {
   const S = new Soup([1, 3, 6][d]), k = [0.012, 0.006, 0.003][d]; // height of one layer above the skin: far away the layers need more distance
   // skirt all round with round arches cut into it
   { const arch = u => { const [, z, nx] = outline(u); let y = Y0; if (Math.abs(nx) > 0.99) for (const a of AX) { const q = Math.abs(z - a); if (q < ARCH) y = Math.max(y, WR + Math.sqrt(ARCH * ARCH - q * q)); } return y; }, n = [4, 8, 14][d], U = S.us(-UM, UM); for (const a of AX) for (const s of [-1, 1]) { for (let i = 0; i <= n; i++) U.push(s * uS(a - ARCH * Math.cos(i / n * Math.PI) * 0.9999)); for (const e of [-1, 1]) U.push(s * uS(a + e * (ARCH + 0.001))); } U.sort((a, b) => a - b); S.patch(-UM, UM, arch, BELT, 0, TINT, { us: U }); }
-  S.hoop([BELT, 0], [TOP, 0], FRAME, { r: 0.22 });
-  S.hoop([TOP, 0], [2.84, 0], TINT); const RO = d > 1 ? [[2.84, 0, 0.05], [2.93, 0.022, 0.42], [2.99, 0.07, 0.75], [3.02, 0.16, 0.97]] : d ? [[2.84, 0, 0.1], [2.96, 0.04, 0.6], [3.02, 0.16, 0.95]] : [[2.84, 0, 0.3], [3.02, 0.13, 0.9]]; for (let i = 1; i < RO.length; i++) S.hoop(RO[i - 1], RO[i], WHITE, { r: 0.4 }); S.lid(3.02, RO.at(-1)[1], WHITE, 1, { r: 0.55 });
+  S.hoop([BELT, 0], [TOP, 0], CREAM, { r: 0.4 });
+  S.hoop([TOP, 0], [2.84, 0], CREAM, { r: 0.4 }); const RO = d > 1 ? [[2.84, 0, 0.05], [2.93, 0.022, 0.42], [2.99, 0.07, 0.75], [3.02, 0.16, 0.97]] : d ? [[2.84, 0, 0.1], [2.96, 0.04, 0.6], [3.02, 0.16, 0.95]] : [[2.84, 0, 0.3], [3.02, 0.13, 0.9]]; for (let i = 1; i < RO.length; i++) S.hoop(RO[i - 1], RO[i], CREAM, { r: 0.4 }); S.lid(3.02, RO.at(-1)[1], CREAM, 1, { r: 0.55 });
   // underbody, wheel wells, wheels
   S.box(W - 0.66, 0.92, L - 0.5, 0, 0.78, 0, 0x08080a, 0.95, 0, 0); if (d) S.lid(Y0 + 0.03, 0.03, 0x08080a, -1);
   for (const z of AX) for (const s of [-1, 1]) { const ring = (n, P, c, r) => { const C = new THREE.Color(c); S.strip(Array.from({ length: n + 1 }, (_, i) => { const a = i / n * Math.PI; return P(Math.cos(a), Math.sin(a), (p, q) => S.v(p, q, C, r, 0, 0, 0, [0, 0])); })); };
@@ -65,7 +65,7 @@ function build(d) {
   // doors: two glazed leaves each
   for (const z of doors) { S.patch(uS(z - DW - 0.04), uS(z + DW + 0.04), 0.36, 2.52, k * 1.4, RUBBER, { r: 0.6, cc: 0 }); for (const e of [-1, 1]) { const z0 = z + (e < 0 ? -DW : 0.015), z1 = z + (e < 0 ? -0.015 : DW); S.patch(uS(z0), uS(z1), 0.40, 2.48, k * 2.4, 0x2b2d30, { r: 0.4, cc: 0.3 }); S.patch(uS(z0 + 0.035), uS(z1 - 0.035), 0.46, 2.44, k * 3.4, GLASS, { r: 0.05 }); if (d > 1) S.bar(uS(z + e * 0.13), 0.95, uS(z + e * 0.13), 1.75, 0.028, k * 5, 0xc2a020, { r: 0.4 }); } }
   // front: black mask with the windscreen in two halves, wipers, display
-  S.patch(-1.36, 1.36, 1.10, 2.74, k, FRAME, { r: 0.3 }); if (d) { S.patch(-1.27, -0.012, 1.20, 2.36, k * 2, GLASS, { r: 0.05 }); S.patch(0.012, 1.27, 1.20, 2.36, k * 2, GLASS, { r: 0.05 }); } else S.patch(-1.27, 1.27, 1.20, 2.36, k * 2, GLASS, { r: 0.05 });
+  S.patch(-1.30, 1.30, 1.16, 2.72, k, FRAME, { r: 0.3 }); if (d) { S.patch(-1.27, -0.012, 1.20, 2.36, k * 2, GLASS, { r: 0.05 }); S.patch(0.012, 1.27, 1.20, 2.36, k * 2, GLASS, { r: 0.05 }); } else S.patch(-1.27, 1.27, 1.20, 2.36, k * 2, GLASS, { r: 0.05 });
   if (d > 1) { S.patch(-1.2, 1.2, 1.20, 1.36, k * 2.6, SEAT, { r: 0.05 }); S.patch(-0.86, -0.40, 1.36, 1.92, k * 2.6, SEAT, { r: 0.05 }); S.patch(-0.76, -0.50, 1.92, 2.10, k * 2.6, SEAT, { r: 0.05 }); // dashboard and seat of the driver
     for (const [a, b] of [[-0.10, -1.02], [1.05, 0.14]]) { S.bar(a, 1.17, (a + b) / 2, 1.27, 0.026, k * 5, 0x060607); S.bar(a, 1.25, b, 1.31, 0.02, k * 6, 0x060607); } }
   if (d) { S.patch(-0.86, 0.86, 2.42, 2.69, k * 2, 0x060607, { r: 0.12 });
@@ -79,8 +79,8 @@ function build(d) {
   const back = (x, y0, y1, off, c, o) => { S.patch(uR(x), UM, y0, y1, off, c, o); S.patch(-UM, -uR(x), y0, y1, off, c, o); }; back(1.12, 0.30, 0.50, 0.02, GREY, { r: 0.65, cc: 0 }); back(0.98, 1.72, 2.52, k, GLASS, { r: 0.05 });
   if (d) { back(0.86, 0.60, 1.28, k, FRAME, { r: 0.5, cc: 0 }); back(0.845, 0.615, 1.265, k * 2, TINT); if (d > 1) for (let i = 0; i < 6; i++) back(0.62, 0.86 + i * 0.055, 0.885 + i * 0.055, k * 3, 0x0c0c0d, { r: 0.8, cc: 0 }); }
   if (d) for (const [y, z, ry] of [[0.41, -L / 2 - 0.030, Math.PI], [0.40, L / 2 + 0.030, 0]]) S.add(raw(new THREE.PlaneGeometry(0.52, 0.11), at(0, y, z, 0, ry, 0)), 0xffffff, 0.45, 0, 0, 2, (i, m) => [m.uv[i * 2], m.uv[i * 2 + 1]]);
-  // panel joints, side markers, white sweep of the livery behind the rear axle
-  if (d) for (const s of [-1, 1]) { const Z = z => s * uS(z), up = u => 0.40 * (Math.abs(u) - uS(4.62)) / 0.93; S.patch(Math.min(Z(4.62), Z(5.55)), Math.max(Z(4.62), Z(5.55)), u => 0.62 + up(u), u => 0.86 + up(u), k, WHITE);
+  // panel joints, side markers
+  if (d) for (const s of [-1, 1]) { const Z = z => s * uS(z);
     if (d > 1) { for (const z of [-2.0, -1.25, 0.55, 1.45, 4.62]) S.bar(Z(z), Y0 + 0.02, Z(z), BELT - 0.01, 0.007, k * 0.7, 0x050505); for (const z of [-1.7, 1.0, 5.2]) S.bar(Z(z) - 0.05, 0.56, Z(z) + 0.05, 0.56, 0.035, k * 2.5, 0xb85a10, { r: 0.3, cc: 1 }); } S.bar(Math.min(Z(-5.6), Z(5.7)), BELT, Math.max(Z(-5.6), Z(5.7)), BELT, 0.02, k * 1.2, RUBBER); }
   // mirrors on arms, roof units
   if (d) for (const s of [-1, 1]) { S.add(sweep([[s * 1.12, 2.80, -L / 2 + 0.14], [s * 1.34, 2.80, -L / 2 - 0.12], [s * 1.42, 2.62, -L / 2 - 0.20], [s * 1.42, 2.42, -L / 2 - 0.20]].map(p => new THREE.Vector3(...p)), circle(0.022, d > 1 ? 6 : 4)), 0x0d0e10, 0.5); S.box(0.21, 0.40, 0.11, s * 1.42, 2.24, -L / 2 - 0.20, 0x0d0e10, 0.45, 0, 0.035); if (d > 1) S.add(raw(new THREE.PlaneGeometry(0.17, 0.35), at(s * 1.42, 2.24, -L / 2 - 0.143)), 0x5c666e, 0.05, 0.6); }

@@ -171,7 +171,7 @@ export async function create(ctx) {
     render(dt) {
       if (nearWas !== camera.near) { nearWas = camera.near; for (const p of composer.passes) if (p instanceof EffectPass) p.mainCamera = camera; } // depth-reading effects keep a copy of the near plane, and every view has its own
       const env = ctx.mods.environment, mode = ctx.mods.cameras?.mode, v = ctx.mods.vehicle?.state, outside = mode === 'chase' || mode === 'far';
-      if (quality.ao) exhaust(ctx.mods.car, v, outside);
+      if (quality.ao) exhaust(ctx.mods.car, v, outside && !v?.flying);
       if (outer) { const p = camera.position, R = ctx.ground.region; ao.enabled = this.prime || !!R && [-60, 0, 60].some(d => R.outside(p.x + d, p.z) || R.outside(p.x, p.z + d)); guard.enabled = this.prime || !ao.enabled; outer.value.copy(camera.matrixWorld); }
       if (ao?.enabled) { ao.userData.patch(); ao.userData.uEx.value = renderer.toneMappingExposure; }
       G.get('uExposure').value = renderer.toneMappingExposure; G.get('uNight').value = shared.uNight.value; G.get('uClock').value = F.get('uClock').value = (G.get('uClock').value + dt) % 600; F.get('uGrain').value = ctx.settings.grain === false ? 0 : 0.011 + 0.012 * shared.uNight.value; F.get('uSharp').value = 0.55 - 0.3 * shared.uNight.value; F.get('uFringe').value = mode === 'photo' ? 0.007 : 0; G.get('uDull').value = env ? THREE.MathUtils.smoothstep(env.ambient.u.ujShape.value.x, 0.3, 0.8) : 0; G.get('uFlat').value = env ? 1 - Math.min(1, env.sun.intensity / 1.5 + shared.uNight.value) : 0;

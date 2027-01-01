@@ -383,6 +383,45 @@ const ROAD_WEAR = `
         }
         float film = min(1.,regionWet*mix(.84,1.2,hollow));`;
 
+// A street nobody has renewed for decades, where a note says so: bleached by the
+// sun, a seam torn open along the middle, crazed patches, a long strip laid
+// anew, gravel creeping in from the edge and hardly any paint left.
+const ROAD_OLD = `
+        if (old>.004) {
+          float px = clamp(max(fwidth(stripeX),fwidth(metres)),.003,1.), near = 1.-smoothstep(.05,.30,px);
+          float pale = smoothstep(.30,.70,broadN.g*.45+patchN.r*.55);
+          vec3 sun = mix(vec3(.355,.325,.276),vec3(.475,.438,.375),pale)*(.84+.32*fineN.g)*(1.+.62*chip);
+          // The strip that was dug up and closed again: one lane, 40 m and more.
+          float part = floor(metres/47.), where = fract(sin(part*12.9898+streetNo*.37)*43758.5453), len = 15.+7.*where;
+          float side = where>.5 ? 1. : -1., inner = .10+.35*fract(where*7.), outer = max(inner+.8,halfW-.35-.9*fract(where*13.));
+          vec2 lay = vec2(abs(stripeX*side-(inner+outer)*.5)-(outer-inner)*.5,abs(metres-(part+.5)*47.)-len)+(fineN.a-.5)*.05;
+          float strip = max(lay.x,lay.y), laid = 1.-smoothstep(-px,px,strip);
+          sun = mix(sun,vec3(.285,.268,.235)*(.88+.26*fineN.r)*(1.+.8*chip),laid*.8*step(.22,where));
+          // Cracks: the seam in the middle, lines that wander, and crazing.
+          float sway = (texture2D(grain,vec2(metres*.017,.37)).r-.5)*.85+(texture2D(grain,vec2(metres*.23,.71)).g-.5)*.17+(fineN.b-.5)*.05;
+          float torn = smoothstep(.30,.48,texture2D(grain,vec2(metres*.0083,.13)).b);
+          float width = .006+.020*texture2D(grain,vec2(metres*.31,.19)).a;
+          float crack = torn*(1.-smoothstep(width,width+px,abs(stripeX-.15-sway)))*width/(width+px*.6)*1.5;
+          float wander = abs(texture2D(grain,ground*.043+fineN.rg*.012).a-.5), wide = max(fwidth(wander),.0006);
+          crack = max(crack,(1.-smoothstep(.0014,.0014+wide,wander))*.0032/(.0016+wide)*.62*smoothstep(.42,.6,patchN.b));
+          float crazed = smoothstep(.60,.74,patchN.g*.6+broadN.b*.4)*near;
+          if (crazed>.01) {
+            vec2 q = ground*3.1+fineN.rg*.55, c = floor(q); float d1 = 9., d2 = 9.;
+            for (int j=-1;j<2;j++) for (int i=-1;i<2;i++) {
+              vec2 g = c+vec2(float(i),float(j)), h = fract(sin(vec2(dot(g,vec2(127.1,311.7)),dot(g,vec2(269.5,183.3))))*43758.5453), v = g+.15+.7*h-q;
+              float d = dot(v,v); if (d<d1) { d2 = d1; d1 = d; } else if (d<d2) d2 = d;
+            }
+            crack = max(crack,crazed*(1.-smoothstep(.012,.030+px*2.6,sqrt(d2)-sqrt(d1)))*.42);
+          }
+          sun = mix(sun,vec3(.085,.077,.064),min(1.,crack)*.8);
+          float rag = .10+.62*smoothstep(.25,.8,patchN.b*.6+fineN.r*.4)*(.5+.5*texture2D(grain,vec2(metres*.021,.55)).r);
+          float grit = (1.-smoothstep(rag*.45,rag,edge+(fineN.g-.5)*.16))*fade;
+          sun = mix(sun,vec3(.46,.405,.322)*(.72+.56*fineN.a)*(1.+.5*chip),grit*.86);
+          diffuseColor.rgb = mix(diffuseColor.rgb,sun,old);
+          lines *= 1.-old*(.90+.10*step(.45,fineN.r));
+          bleached = mix(bleached,1.,old);
+        }`;
+
 const ROAD_ROUGH = `
         float dryRough = roughnessFactor+.09*(bleached-.5)+.13*(fineN.g-.5)-.05*chip+.14*dusty
           -wheel*fade*.13*smoothstep(.36,.62,patchN.r*.5+fineN.b*.5)-.13*drip;
@@ -426,7 +465,8 @@ function makeMaterials(ctx) {
         float solid = 1.-smoothstep(.068-aa,.081+aa,abs(lane-vPaint.z)*laneW);
         float lines = max(shoulder * step(.5, vRoad.w), max(bar*dash,solid)*useBar);
         lines *= smoothstep(2.17-aa,2.25+aa,abs(vPaint.w));
-        ${rich ? ROAD_WEAR : ''}
+        float old = vBore.x>900. ? vBore.y : 0.;
+        ${rich ? ROAD_WEAR + ROAD_OLD : 'diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.39,.36,.31)*(.55+.45*diffuseColor.g/(diffuse.g*.11)),old*.9); lines *= 1.-.92*old;'}
         diffuseColor.rgb *= (1.03 - wheel*.119 + .11 * (1.-smoothstep(0., .62, edge))) * vPaint.y;
         diffuseColor.rgb *= 1. - .38*${rich ? 'film' : 'regionWet'};
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.79,.768,.687)*(.95-.21*regionWet), lines * scale * fade * .88);
@@ -623,7 +663,7 @@ function mesh(group, data, material, name) {
   group.add(item);
 }
 
-const concrete = [.38, .36, .34], curb = [.53, .52, .47], gravel = [.21, .19, .16];
+const concrete = [.38, .36, .34], curb = [.53, .52, .47], gravel = [.21, .19, .16], WORN_WALK = [.74, .68, .58];
 const APRON = .9, APRON_DROP = .28;
 // Whether a point beside an edge is free of any carriageway or paved notch.
 function open(sample, x, z, y) {
@@ -670,7 +710,7 @@ function junctionPatch(patches, a, b, surface, extra, sample, tint, near, rgb) {
       surface.uv.two(p.x/4.55,p.y/4.55);
       surface.profile.four(0,0,1,0);
       surface.paint.four(0,tint,-1,1000);
-      surface.bore.two(OPEN_AIR,0);
+      surface.bore.two(OPEN_AIR,sample.aged(p.x,p.y));
     }
     surface.indices.three(index,index+2,index+1);
   }
@@ -772,7 +812,8 @@ function* makeTile(rows, near, api, materials, sample) {
         const value = m-row.paint.stops[k];
         if (Math.abs(value)<Math.abs(stopDistance)) stopDistance = k%2 ? -value : value;
       }
-      const at = surface.position.length / 3;
+      const at = surface.position.length / 3, old = layer < 0 ? 0 : sample.aged(q.x,q.z);
+      q.old = old;
       for (let k=0; k<=across; k++) {
         const t = (2*k/across - 1)*q.half, x = q.x+q.nx*t, z = q.z+q.nz*t;
         let y = q.y;
@@ -786,7 +827,7 @@ function* makeTile(rows, near, api, materials, sample) {
         surface.uv.two(x/4.55,z/4.55);
         surface.profile.four(t,m,q.half,roadPaint);
         surface.paint.four(q.junction,tint,separator,stopDistance);
-        surface.bore.two(layer < 0 ? q.portal*(row.bore?.soft ?? 1) : OPEN_AIR, row.bore?.lit ?? 0);
+        surface.bore.two(layer < 0 ? q.portal*(row.bore?.soft ?? 1) : OPEN_AIR, layer < 0 ? row.bore?.lit ?? 0 : old);
         if (previous >= 0 && k > 0) {
           surface.indices.three(previous+k-1,previous+k,at+k); surface.indices.three(previous+k-1,at+k,at+k-1);
         }
@@ -844,6 +885,7 @@ function* makeTile(rows, near, api, materials, sample) {
             if (c0 || c1) {
               if (!fast && !small) extra.quad(pl,pr,ar,al,curb);
               if (fast || small) extra.quad(al,bl,br,ar,gravel);
+              else if (p.old > .5) extra.quad(al,bl,br,ar,WORN_WALK); // poured in one, no slabs
               else extra.quad(al,bl,br,ar,concrete,metres+length*(j-1)/n,metres+length*j/n);
             }
             if (c0 || c1) {
@@ -877,6 +919,8 @@ function* makeTile(rows, near, api, materials, sample) {
 export function createRoads(ctx, tiles, api) {
   const sample = roadIndex(tiles, ctx.ground);
   sample.patched = patchIndex(tiles);
+  // How worn the street is here, 0 to 1. Only where a note says so.
+  sample.aged = (x, z) => api.observed?.aged?.(x, z) ?? 0;
   const materials = once(ctx, 'roads', () => makeMaterials(ctx));
   registerBarriers(tiles, api, sample);
 

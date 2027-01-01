@@ -10,6 +10,8 @@ The terrain of the centre uses [Terrain Tiles](https://registry.opendata.aws/ter
 
 ## Art and sound
 
+The people in free roam and their movements come from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox), in the three.js form of [rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs). MIT licence, Copyright (c) 2020 Microsoft; the text is in [LICENSE-ROCKETBOX.md](../public/data/LICENSE-ROCKETBOX.md).
+
 The texture sources include [Poly Haven](https://polyhaven.com/) and [ambientCG](https://ambientcg.com/). See [the asset overview](../README.md#where-the-city-comes-from) for the other art, generated content and audio.
 
 ## Direct libraries and build tools

@@ -202,7 +202,7 @@ function* steps(ctx, P, street, extras, sites, harbour, parking, details, signal
     hut.add(hx, y, hz, yawTo(0, 1)); Q.addRing(ring(hx, hz, 1, 0, 1.15, 1.15), y - 1, y + 2.6, 'building'); inc('guardHut'); const g = S('liftGate'); if (g) { post(gx, gz, 0.22, 1.2, [[g, g.add(gx, P.y(gx, gz), gz, yawTo(fx, fz))]]).breakable = false; inc('yardGate'); } }
 
   /* ---------------------------------------------------------------- Delta: city buses in the yard, light on the three masts */
-  yield 163; if (parking?.bus) BUSES.forEach(([x, z, s], i) => { parking.bus(x, z, YARD[0] * s, YARD[1] * s, i % 3 === 1 ? 0x1f5f9e : 0xb8501c); for (const t of [-4.4, 0, 4.4]) P.occupy(x + YARD[0] * t, z + YARD[1] * t, 1.5); inc('bus'); });
+  yield 163; if (parking?.bus) BUSES.forEach(([x, z, s], i) => { parking.bus(x, z, YARD[0] * s, YARD[1] * s); for (const t of [-4.4, 0, 4.4]) P.occupy(x + YARD[0] * t, z + YARD[1] * t, 1.5); inc('bus'); });
   yield 164; { const m = S('yardMast'); if (m) for (const q of m.items) { const [x, y, z] = [q.m[12], q.m[13], q.m[14]]; street.heads.push([x, y + 12.9, z, y, 1, 'mast']); inc('mastLight'); } }
 
   { const pm = S('payMachine'), at = q => D2(q[0] + 24.72, q[1] + 190.23) < 0.4, out = []; pm?.items.forEach(q => { if (at([q.m[12], q.m[14]])) { q.m.fill(0, 0, 11); inc('payAway'); } }); if (pm) for (const l of Q.grid.values()) for (let i = l.length - 1; i >= 0; i--) { const o = l[i]; if (o.t && o.kind === 'pole' && !P.foreign.has(o) && at([o.x, o.z])) { out.push(o); l.splice(i, 1); } } Q.count -= new Set(out).size; } // stood half inside the wall of Žrtava fašizma

@@ -121,7 +121,7 @@ def main():
                     if 'h2' in t: tops=[t['h']+(t['h2']-t['h'])*line.project(Point(q))/line.length for q in(g.coords[0],g.coords[-1])];t2={'h':round(tops[0],2),'h2':round(tops[1],2)}
                     keep.append({**t,**t2,'pts':[r2(q) for q in g.coords]})
                 continue
-            if k=='model':
+            if k in('model','worn','weeds'):
                 if step==0: keep.append(t)
                 continue
             own=lead(i) or owner(*c)==i

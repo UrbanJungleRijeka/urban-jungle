@@ -33,7 +33,7 @@ export class Touch {
   set(on) { if (this.on === on) return; this.on = on; this.ui.root.dataset.touch = on ? 1 : 0; setThumbs(on); this.ui.hud.lang(); this.ui.ahud.lang(); this.seen = null; if (!on) { this._clear(); this.input?.touch?.(null); this.plate.hidden = true; } }
   lang() {
     const n = { camera: 't.cam', again: 't.again', report: 't.report', pause: 't.pause' }; for (const b of this.el.querySelectorAll('[data-t]')) b.setAttribute('aria-label', t(n[b.dataset.t]));
-    for (const k in this.pad) this.pad[k].querySelector('b').textContent = t(`t.${k}`); this.rail.querySelector('b').textContent = t('t.steer'); this.plate.innerHTML = `${svg('M7 2h10v20H7zM11 19h2')}<b class="st">${t('t.turn')}</b><p>${t('t.lock')}</p><button type="button" class="a-btn go">${t('t.menu')}</button>`;
+    for (const k in this.pad) this.pad[k].querySelector('b').textContent = t(this.air && k !== 'hand' ? `t.air.${k}` : `t.${k}`); this.rail.querySelector('b').textContent = t(this.air ? 't.air.steer' : 't.steer'); this.plate.innerHTML = `${svg('M7 2h10v20H7zM11 19h2')}<b class="st">${t('t.turn')}</b><p>${t('t.lock')}</p><button type="button" class="a-btn go">${t('t.menu')}</button>`;
   }
   _clear() { this._off(); this.f.clear(); this.rail.hidden = true; for (const n of this.el.querySelectorAll('.on')) n.classList.remove('on'); if (this.on && !this.el.hidden) this.input?.touch?.(this.f.out); }
   /** the small button is let go without doing anything (but the held "again" has to end) */
@@ -63,7 +63,8 @@ export class Touch {
     // upright there is no room for two thumbs: the race waits in the pause menu, under a plate that says why
     const up = innerHeight > innerWidth; if (show && up) { this.input?.press?.('pause'); if (ui.screen) { this.turned = true; this.plate.hidden = false; } return; } if (!up && this.turned) { this.turned = false; this.plate.hidden = true; } if (!show) return;
     if (!this.seen) { this.seen = true; for (const k in this.pad) { const r = this.pad[k].getBoundingClientRect(); this.f.pads[k] = { x: r.left, y: r.top, w: r.width, h: r.height }; } }
+    const air = this.ctx.mods.vehicle?.state?.flying === true; if (air !== !!this.air) { this.air = this.f.air = air; this.el.classList.toggle('air', air); this._clear(); this.seen = null; this.lang(); }
     this.f.pow = this.input?.bend?.() ?? 1.5; const o = this.f.read(dt); this.input?.touch?.(o); for (const [k, v] of [['gas', o.thr], ['brake', o.brk], ['hand', o.hand]]) { const n = this.pad[k], s = v.toFixed(2); if (n.dataset.v !== s) { n.dataset.v = s; n.style.setProperty('--v', s); n.classList.toggle('on', v > 0); } }
-    const w = this.f.wheel, hint = this._ask(dt, o.thr); if (hint !== this.hint || (hint && this.rail.hidden)) { this.hint = hint; this.rail.classList.toggle('hint', hint); this.rail.hidden = !w && !hint; if (hint) this.knob.style.transform = ''; } if (w) { this.rail.style.left = `${w.x0}px`; this.knob.style.transform = `translateX(${Math.max(-REACH, Math.min(REACH, w.x - w.x0))}px)`; }
+    const w = this.f.wheel, hint = this._ask(dt, o.thr); if (hint !== this.hint || (hint && this.rail.hidden)) { this.hint = hint; this.rail.classList.toggle('hint', hint); this.rail.hidden = !w && !hint; if (hint) this.knob.style.transform = ''; } if (w) { this.rail.style.left = `${w.x0}px`; this.knob.style.transform = `translateX(${Math.max(-REACH, Math.min(REACH, w.x - w.x0))}px) translateY(${air ? Math.max(-REACH, Math.min(REACH, w.y - w.y0)) : 0}px)`; if (air) this.rail.style.top = `${Math.min(w.y0, innerHeight - 56)}px`; }
   }
 }

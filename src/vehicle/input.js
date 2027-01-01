@@ -2,6 +2,7 @@
 // steer: -1 left .. +1 right. lookX/lookY: right stick, -1..1 (right / up positive). dragX/dragY/wheel: mouse deltas in px, summed until the cameras take them.
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, toward = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
 const HELD = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand', KeyB: 'back', KeyH: 'horn', ShiftLeft: 'boost', ShiftRight: 'boost', Enter: 'boost' };
+/** in the helicopter Q and E push it sideways */ const FLYK = { KeyQ: 'sideL', KeyE: 'sideR' };
 const PRESS = { KeyC: 'camera', KeyH: 'horn', KeyL: 'lights', KeyQ: 'indicatorL', KeyE: 'indicatorR', KeyX: 'hazards', KeyR: 'reset', KeyM: 'map', KeyP: 'report', KeyO: 'photo', KeyV: 'streetview', KeyF: 'interact', KeyT: 'wipers', KeyN: 'radio', KeyJ: 'crowd', Period: 'gearUp', Comma: 'gearDown', PageUp: 'gearUp', PageDown: 'gearDown' };
 const PAD = { 1: 'interact', 3: 'camera', 4: 'gearDown', 5: 'gearUp', 8: 'map', 12: 'lights', 13: 'wipers', 14: 'indicatorL', 15: 'indicatorR' };   // 0 handbrake, 2 horn, 6/7 pedals, 9 pause, 11 look back
 const QUIET = new Set(['indicatorL', 'indicatorR', 'hazards', 'wipers', 'map', 'radio', 'lights', 'interact', 'streetview', 'reset']), HOLD = 0.4;   // asleep in a race or drift session; R and View there: tap = putback, held = restart
@@ -15,6 +16,7 @@ export async function create(ctx) {
   const againDown = () => { if (again < 0) again = 0; }, againUp = () => { if (again >= 0 && again < HOLD && live() && session()) fire('putback'); again = -1; };
   // the power of the curve of stick and thumb. The racing car softens the middle itself below REAL.soft.to (phys/race.js): there the curve becomes a straight line, so the two do not add up. Drift, classic and the old car have no such middle: always 1.5
   const bend = () => { const V = ctx.mods.vehicle?.state, k = real() && !V.driftMode ? REAL.soft : null; if (!k) return 1.5; const t = clamp((Math.abs(V.speed) - k.from) / (k.to - k.from), 0, 1); return 1 + 0.5 * t * t * (3 - 2 * t); };
+  const flying = () => ctx.mods.vehicle?.state?.flying === true;
   const live = () => !ctx.state.paused && ctx.state.started !== false;
   const inField = e => { const t = e?.target?.closest ? e.target : null, a = document.activeElement; return !!(t?.closest('input,select,textarea,[contenteditable]') || a?.matches?.('input,select,textarea,[contenteditable]') || a?.closest?.('[role=dialog],[role=menu]')); };
   const fire = (name, extra) => { const e = { name, ...extra }; if (name === 'gearUp') state.shiftUp = true; if (name === 'gearDown') state.shiftDown = true; subs.get(name)?.forEach(f => f(e)); ctx.events.emit('action', e); };
@@ -25,12 +27,12 @@ export async function create(ctx) {
     if (inField(e) || !live() || e.metaKey || e.altKey) return;
     if (e.code === 'KeyR' && session() && !e.ctrlKey) { e.preventDefault(); if (!e.repeat) againDown(); return; }
     if (e.code === 'Enter' && !arcade()) return;
-    const held = HELD[e.code], press = PRESS[e.code], ctrl = e.ctrlKey && !e.code.startsWith('Control');
+    const air = flying() ? FLYK[e.code] : undefined, held = air ?? HELD[e.code], press = air ? undefined : PRESS[e.code], ctrl = e.ctrlKey && !e.code.startsWith('Control');
     if (ctrl && !held) return;                                        // Ctrl+R, Ctrl+C and friends belong to the browser
     if (held || press) e.preventDefault(); if (held) { if (held === 'down' && !e.repeat) brakeT = 0; key[held] = true; state.device = 'keyboard'; }
     if (press && !e.repeat && !ctrl) { if (press === 'horn') { state.horn = true; fire('horn', { down: true }); } else act(press); }
   });
-  addEventListener('keyup', e => { if (e.code === 'KeyR') againUp(); const h = HELD[e.code]; if (h) key[h] = false; if (h === 'horn' && state.horn) { state.horn = false; fire('horn', { down: false }); } });
+  addEventListener('keyup', e => { if (e.code === 'KeyR') againUp(); const h = HELD[e.code]; if (FLYK[e.code]) key[FLYK[e.code]] = false; if (h) key[h] = false; if (h === 'horn' && state.horn) { state.horn = false; fire('horn', { down: false }); } });
   addEventListener('blur', release); document.addEventListener('visibilitychange', () => { if (document.hidden) release(); });
   addEventListener('pointerdown', e => { if (e.button > 2 || e.target?.closest?.(UI)) return; if (e.target !== ctx.canvas && e.target !== document.body && e.target !== document.documentElement && getComputedStyle(e.target).cursor === 'pointer') return; pointer = e.pointerId; px = e.clientX; py = e.clientY; state.dragging = true; });
   addEventListener('pointermove', e => { if (e.pointerId !== pointer) return; state.dragX += e.clientX - px; state.dragY += e.clientY - py; px = e.clientX; py = e.clientY; });
@@ -54,13 +56,15 @@ export async function create(ctx) {
     const v = ctx.mods.vehicle?.state; rumbleT -= dt; if (v && rumbleT <= 0) { const k = Math.max(v.scrape * 0.5, v.abs ? 0.25 : 0, Math.max(v.wheels[0].slip, v.wheels[1].slip) * 0.2); if (k > 0.05) { rumble(k, 110); rumbleT = 0.1; } }
     // A little more bite through the middle of the trigger, with the same full brake and reverse.
     const brake = timed() && v?.gear > 0 && v.speed > 1 ? brk + 0.12 * brk * (1 - brk) : brk;
+    if (flying()) stick = { ahead: -dz(ax[1] ?? 0, 0.1), side: (b(5) > 0.5) - (b(4) > 0.5) };
     return state.device === 'gamepad' ? { s: Math.sign(s) * Math.pow(Math.abs(s), bend()), thr, brk: brake, hand: b(0) } : null;
   }
   function timed() { return session() || ctx.mods.game?.mission?.mode === 'trial'; }
   function update(step, dt) {
     if (again >= 0 && again < HOLD) { again += dt; if (!live() || !session()) again = -1; else if (again >= HOLD) fire('restart'); }
+    for (const k of ['ahead', 'side', 'up', 'yaw']) state[k] = +over?.[k] || 0;
     if (over && !over.pedals) { state.keys = +over.keys || 0; for (const k of ['throttle', 'brake', 'steer', 'handbrake', 'clutch', 'boost', 'lookX', 'lookY']) state[k] = +over[k] || 0; state.lookBack = !!over.lookBack; state.horn = !!over.horn; return; }
-    const own = pad(dt), g = own ?? (live() ? finger : null); state.touch = g && !own ? 1 : 0; if (!live()) { finger = null; if (key.up || key.down || key.left || key.right || key.hand || state.horn) release(); }
+    stick = null; const own = pad(dt), g = own ?? (live() ? finger : null); state.touch = g && !own ? 1 : 0; if (!live()) { finger = null; if (key.up || key.down || key.left || key.right || key.hand || state.horn) release(); }
     const t = step > 0 ? step : 0, v = Math.abs(ctx.mods.vehicle?.state?.speed ?? 0), fast = clamp((v - 5) / 25, 0, 1), Q = real(), A = arcade(), slide = A && ctx.mods.vehicle.state.drifting;
     // keys become pedals and a steering wheel: quick at parking speed, calmer when fast, always quicker back to the middle
     kThr = toward(kThr, key.up ? 1 : 0, t * (A ? 9 : key.up ? Q ? 6 : 4.5 : Q ? 10 : 8)); brakeT = key.down ? brakeT + t : 0;
@@ -73,9 +77,14 @@ export async function create(ctx) {
     const out = slide ? 7 : A ? 5.5 - 2 * fast : 3.6 - 1.7 * fast, back = slide ? 9 : A ? 8 - 1.5 * fast : 5.5 - 1.5 * fast; kSteer = Q ? keyRamp(kSteer, want, t, ctx.mods.vehicle.state) : toward(kSteer, want, t * (want === 0 || want * kSteer < 0 ? back : out));
     if (g) { state.throttle = Math.max(g.thr, kThr); state.brake = Math.max(g.brk, kBrk); state.steer = Math.abs(kSteer) > 0.01 ? kSteer : g.s; state.handbrake = Math.max(g.hand, key.hand ? 1 : 0); } else { state.throttle = kThr; state.brake = kBrk; state.steer = kSteer; state.handbrake = key.hand ? 1 : 0; }
     state.keys = g && Math.abs(kSteer) <= 0.01 ? 0 : 1; state.gas = state.throttle; state.boost = A && (key.boost || padBoost) ? 1 : 0; if (over) for (const k of ['throttle', 'brake', 'handbrake', 'boost']) state[k] = +over[k] || 0;     // an override with `pedals: true` leaves the steering wheel to the player
-    state.lookBack = !!key.back || padBack; state.horn = !!key.horn || padHorn; pulse = pulse && (state.shiftUp || state.shiftDown); if (pulse) { state.shiftUp = state.shiftDown = false; pulse = false; } else if (state.shiftUp || state.shiftDown) pulse = true;
+    if (flying() && live()) fly(g); state.lookBack = !!key.back || padBack; state.horn = !!key.horn || padHorn; pulse = pulse && (state.shiftUp || state.shiftDown); if (pulse) { state.shiftUp = state.shiftDown = false; pulse = false; } else if (state.shiftUp || state.shiftDown) pulse = true;
   }
-  let pulse = false;
+  /** the helicopter: W, S ahead and back, A, D turn, Space and Shift up and down. Gamepad: left stick, triggers, shoulder buttons sideways. Thumbs: left one ahead and turn, right one up and down */
+  function fly(g) {
+    if (over) return; const lim = v => clamp(v, -1, 1), k = (a, b) => (key[a] ? 1 : 0) - (key[b] ? 1 : 0);
+    state.ahead = lim(k('up', 'down') + (stick?.ahead ?? g?.v ?? 0)); state.yaw = lim(k('right', 'left') + (g?.s ?? 0)); state.side = lim(k('sideR', 'sideL') + (stick?.side ?? 0)); state.up = lim(k('hand', 'boost') + (g ? g.thr - g.brk : 0)); state.boost = state.handbrake = 0;
+  }
+  let pulse = false, stick = null;
   /** the thumbs (ui/touch.js): { s, thr, brk, hand } like a gamepad, null = no fingers there */
   const touch = o => { finger = o; if (o && (o.s || o.thr || o.brk || o.hand)) state.device = 'touch'; };
   /** a button on the glass does what its key does. 'again' = back on track: in a session tap = putback, held = restart; in free roam once at the press */

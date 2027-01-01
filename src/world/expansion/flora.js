@@ -448,6 +448,9 @@ export function createFlora(ctx, tiles, api) {
       // A crown noted as turned goes from olive over orange to red-brown.
       const turned = clamp((seen?.autumn ?? 0)*1.6-.08,0,1)*(n < 13 ? 1 : 0), red = (h>>>7&31)/31;
       if (turned) [230-20*red, 142-44*red, 66].forEach((v,k) => { tone[k] += (v-tone[k])*turned; });
+      // Late summer on dry ground: crowns go from green to a dusty olive yellow.
+      const sere = clamp(seen?.dry ?? 0,0,1)*(n < 14 ? 1 : 0)*(.8+.2*red);
+      if (sere) [212+18*red, 200-8*red, 100].forEach((v,k) => { tone[k] += (v-tone[k])*sere; });
       const color = tone.reduce((sum,v) => sum*256+Math.min(255,Math.round(v)), 0);
       pos.push(x, y-.1, z, p ? p.size.h * scale : size);
       dat.push(p?.row ?? 0, p ? p.size.w * width : width, color, turn);

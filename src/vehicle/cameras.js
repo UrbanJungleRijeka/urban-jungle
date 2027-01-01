@@ -6,6 +6,7 @@
 // ctx.settings read here: fov, lookSens, invertLook, lookIntoTurn, camera, reducedMotion (no shake, roll, speed zoom; hardly any head movement).
 import * as THREE from 'three';
 import { boostOf, slideOf } from '../world/env/speed.js';
+import { createView } from './heli_view.js';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, ease = (dt, r) => 1 - Math.exp(-dt * r), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), sstep = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
 const CYCLE = ['cockpit', 'hood', 'chase', 'far', 'wheel'], ARM = { chase: { d: 4.75, h: 1.75, look: 0.98, pitch: 0.05 }, far: { d: 8.2, h: 3.1, look: 0.8, pitch: 0.02 } };
 const BUZZ = { pedestrian: 1.7, sidewalk: 1.3, paved: 1.5, steps: 5, rail: 3.5, grass: 3.2, wild: 4.5, pitch: 1.4 }, SKIN = 0.38;   // road-texture shake per surface; radius kept free around the camera
@@ -104,7 +105,8 @@ export async function create(ctx) {
     if (heavy && live) { const w = veh.wheels, on = w[0].contact + w[1].contact + w[2].contact + w[3].contact > 2, x = on ? (w[2].comp + w[3].comp - w[0].comp - w[1].comp) / 2 / 2.51 : 0, z = on ? (w[0].comp + w[2].comp - w[1].comp - w[3].comp) / 2 / 1.48 : 0, k = ease(step, 9); leanX += (clamp(x, -0.09, 0.09) - leanX) * k; leanZ += (clamp(z, -0.12, 0.12) - leanZ) * k; } else if (!heavy) leanX = leanZ = 0;
     const kick = clamp(ctx.arcade?.kick ?? 0, 0, 1) * 0.6, hurt = mo * Math.max(trauma * trauma, kick * kick), sx = (wave(clock * 47, 1) * buzz * 0.0011 + wave(clock * 31, 5) * hurt * 0.050), sy = (wave(clock * 53, 3) * buzz * 0.0014 + wave(clock * 35, 9) * hurt * 0.045), sr = wave(clock * 23, 7) * hurt * 0.055;
 
-    if (mode === 'cockpit' || mode === 'hood' || mode === 'wheel') {
+    if (veh.flying && mode !== 'orbit') { air ??= createView(ctx, clear, floorAt); const o = air.place(P, Q, dt, step, { mode, look: [dragYaw + lookYaw, dragPitch + lookPitch], back: isBack, zoom, base, calm }); want = o.lens; near = o.near; rate = 3; if (first) { first = false; fov = want; } }
+    else if (mode === 'cockpit' || mode === 'hood' || mode === 'wheel') {
       Q.copy(veh.quat); if (calm) { E.setFromQuaternion(Q); E.z *= 0.4; Q.setFromEuler(E); } if (live) {   // reduced motion: the horizon tilts less than the car
         // head on a soft spring, pushed by g-forces: a few centimetres at the limit
         const kg = calm ? 0.2 : 1, ax = clamp(-veh.gLat, -1.5, 1.5) * 0.040 * kg, az = clamp(veh.gLon, -1.5, 1.5) * 0.036 * kg, n = Math.max(1, Math.ceil(step / 0.008)), h = step / n; let c = 0; for (const w of veh.wheels) c += w.comp / 4;
@@ -172,8 +174,8 @@ export async function create(ctx) {
     shown = true; cam.position.copy(P); cam.quaternion.copy(Q); (ctx.shared.uNearFade ??= { value: 0 }).value = mode === 'chase' || mode === 'far' ? 2.6 : mode === 'orbit' ? 0 : 0.7; /* foliage this close to the lens dissolves (flora/material.js) */ if (Math.abs(cam.fov - lens) > 0.01 || cam.near !== near) { cam.fov = lens; cam.near = near; cam.updateProjectionMatrix(); }
   }
   /** after a teleport: no swing from the old place */
-  function snap() { first = true; blend = 1; pull = 1; gx = gy = gz = vx = vy = vz = turn = bob = bobV = lead = roll = side = lift = trauma = buzz = dragYaw = dragPitch = boostK = brakeK = driftK = bend = leanX = leanZ = 0; ys = course = NaN; }
-  const api = { mode, set, next() { const i = CYCLE.indexOf(mode); set(CYCLE[(i + 1) % CYCLE.length]); }, update, snap, clear, orbit, modes: CYCLE, get blending() { return blend < 1; } };
+  let air = null; function snap() { air?.snap(); first = true; blend = 1; pull = 1; gx = gy = gz = vx = vy = vz = turn = bob = bobV = lead = roll = side = lift = trauma = buzz = dragYaw = dragPitch = boostK = brakeK = driftK = bend = leanX = leanZ = 0; ys = course = NaN; }
+  const api = { mode, set, next() { const L = ctx.mods.vehicle?.state?.flying ? ['cockpit', 'chase', 'far'] : CYCLE; set(L[(L.indexOf(mode) + 1) % L.length]); }, update, snap, clear, orbit, modes: CYCLE, get blending() { return blend < 1; } };
   let lx = 0, lz = 0; const inner = update; api.update = (step, dt) => { const s = ctx.mods.vehicle?.state; if (s && Math.hypot(s.pos.x - lx, s.pos.z - lz) > 12) snap(); if (s) { lx = s.pos.x; lz = s.pos.z; } inner(step, dt); };
   ctx.events.on('action', e => { if (e.name === 'camera' && mode !== 'orbit') api.next(); });
   if (S.camera && CYCLE.includes(S.camera)) mode = api.mode = S.camera; if (ctx.slice) await ctx.slice.run(trace()); return api;
